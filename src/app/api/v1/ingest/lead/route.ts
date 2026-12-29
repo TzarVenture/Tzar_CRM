@@ -10,6 +10,7 @@ import {
   generateLeadCustomId,
 } from "@/lib/lead-utils";
 import { sendAutoWelcomeWhatsApp } from "@/lib/whatsapp";
+import { matchIngestKey } from "@/lib/ingest-key";
 
 const IngestLeadSchema = z.object({
   business: z.enum(["tzar", "adshalaa", "crownleaf", "titepo"]).default("tzar"),
@@ -111,10 +112,8 @@ const IngestLeadSchema = z.object({
 export async function POST(req: Request) {
   try {
     // 1. API Key Authentication
-    const apiKey = req.headers.get("x-tzar-api-key");
-    const expectedApiKey = process.env.TZAR_INGEST_API_KEY;
-
-    if (!expectedApiKey || !apiKey || apiKey !== expectedApiKey) {
+    const keyMatch = matchIngestKey(req.headers.get("x-tzar-api-key"));
+    if (!keyMatch) {
       return NextResponse.json(
         { error: "Unauthorized: Invalid API Key" },
         { status: 401 }
@@ -133,6 +132,9 @@ export async function POST(req: Request) {
     }
 
     const rawData = parseResult.data;
+    if (keyMatch === "old") {
+      console.warn(`Lead ingest: the ${rawData.business} website is still sending the old API key`);
+    }
 
     // Normalize Core Contact Info
     const fullName =
