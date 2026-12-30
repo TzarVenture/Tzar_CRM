@@ -18,6 +18,8 @@ export interface IConversation extends Document {
   lastMessageAt?: Date;
   lastPreview?: string;
   lastDirection?: "INBOUND" | "OUTBOUND";
+  /** The chat was deleted in the CRM. The next message brings it back. */
+  hidden?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -34,12 +36,13 @@ const ConversationSchema: Schema<IConversation> = new Schema(
     lastMessageAt: { type: Date },
     lastPreview: { type: String },
     lastDirection: { type: String, enum: ["INBOUND", "OUTBOUND"] },
+    hidden: { type: Boolean },
   },
   { timestamps: true }
 );
 
 ConversationSchema.index({ channel: 1, business: 1, contactKey: 1 }, { unique: true });
-ConversationSchema.index({ business: 1, lastMessageAt: -1 });
+ConversationSchema.index({ channel: 1, business: 1, lastMessageAt: -1 });
 
 const Conversation: Model<IConversation> =
   mongoose.models.Conversation || mongoose.model<IConversation>("Conversation", ConversationSchema);

@@ -7,15 +7,16 @@ import type { ConversationRow } from "@/lib/messaging/types";
 
 const PAGE = 40;
 
-/** ?business= &filter=unread|waiting &search= &before= (ISO time of the last row, to load older ones) */
+/** ?channel=WHATSAPP|EMAIL &business= &filter=unread|waiting &search= &before= (ISO time of the last row, to load older ones) */
 export const GET = messagingRoute("messages.inbox", async (req, person) => {
   const q = new URL(req.url).searchParams;
   const wanted = q.get("business");
   const brands = wanted ? person.brands.filter((b) => b === wanted) : person.brands;
-  const filter: Record<string, unknown> = { business: { $in: brands }, lastMessageAt: { $exists: true } };
+  const channel = q.get("channel") === "EMAIL" ? "EMAIL" : "WHATSAPP";
+  const filter: Record<string, unknown> = { channel, business: { $in: brands }, lastMessageAt: { $exists: true }, hidden: { $ne: true } };
 
   const unreadIds = () =>
-    Message.distinct("conversationId", { business: { $in: brands }, direction: "INBOUND", isRead: false, conversationId: { $exists: true } });
+    Message.distinct("conversationId", { channel, business: { $in: brands }, direction: "INBOUND", isRead: false, conversationId: { $exists: true } });
   if (q.get("filter") === "unread") filter._id = { $in: await unreadIds() };
   if (q.get("filter") === "waiting") filter.lastDirection = "INBOUND";
 

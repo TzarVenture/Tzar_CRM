@@ -14,16 +14,7 @@ export const BRANDS = [
 ] as const;
 export const brandLabel = (b: string) => BRANDS.find((x) => x.value === b)?.label ?? b;
 
-/** Same ids and order as DEFAULT_KANBAN_STAGES, which cannot be imported here because that file opens the database. */
-export const STAGES = [
-  { id: "new-lead", name: "New Lead" },
-  { id: "contacted", name: "Contacted" },
-  { id: "discovery-call", name: "Discovery Call" },
-  { id: "proposal-sent", name: "Proposal Sent" },
-  { id: "negotiation", name: "Negotiation" },
-  { id: "closed-won", name: "Closed Won" },
-  { id: "closed-lost", name: "Closed Lost" },
-] as const;
+export { STAGES } from "@/lib/lead-stages";
 
 export const channelLabel = (c: string) => (c === "EMAIL" ? "Email" : "WhatsApp");
 export function ChannelIcon({ channel, size = 16, className }: { channel: string; size?: number; className?: string }) {
@@ -35,17 +26,24 @@ export function ChannelIcon({ channel, size = 16, className }: { channel: string
 export function shortTime(iso?: string): string {
   if (!iso) return "";
   const d = new Date(iso);
-  if (isToday(d)) return format(d, "h:mm a");
+  if (isToday(d)) return format(d, "h:mm aaa");
   if (isYesterday(d)) return "Yesterday";
   return format(d, isThisYear(d) ? "d MMM" : "d MMM yyyy");
 }
+
+/** "Today", "Yesterday", "28 December" */
+export function dayName(iso: string): string {
+  const d = new Date(iso);
+  return isToday(d) ? "Today" : isYesterday(d) ? "Yesterday" : format(d, isThisYear(d) ? "d MMMM" : "d MMMM yyyy");
+}
+export const clock = (iso: string) => format(new Date(iso), "h:mm aaa");
 
 /** "today at 5:00 pm", "tomorrow at 9:00 am", "2 Jan at 9:00 am" */
 export function longTime(iso?: string): string {
   if (!iso) return "";
   const d = new Date(iso);
   const day = isToday(d) ? "today" : isTomorrow(d) ? "tomorrow" : isYesterday(d) ? "yesterday" : format(d, isThisYear(d) ? "d MMM" : "d MMM yyyy");
-  return `${day} at ${format(d, "h:mm a")}`;
+  return `${day} at ${format(d, "h:mm aaa")}`;
 }
 
 /** A value for <input type="datetime-local"> in the person's own timezone. */
@@ -93,8 +91,10 @@ const remembered = new Map<string, unknown>();
 const REMEMBER = 60;
 const STUCK_MS = 30_000;
 
-function remember(key: string, value: unknown) {
+/** Leave out the value to forget it. */
+export function remember(key: string, value?: unknown) {
   remembered.delete(key);
+  if (value === undefined) return;
   remembered.set(key, value);
   if (remembered.size > REMEMBER) remembered.delete(remembered.keys().next().value!);
 }
@@ -102,8 +102,9 @@ function remember(key: string, value: unknown) {
 /**
  * Loads something, and reloads it on a timer while the tab is in view. The answer belongs to the `load` it came
  * from, so changing a filter never shows the previous filter's answer. Give a `key` to remember it between visits.
+ * `every` can depend on the answer, to ask more often while something is on its way.
  */
-export function useLoad<T>(load: (signal: AbortSignal) => Promise<T>, everyMs = 0, key?: string) {
+export function useLoad<T>(load: (signal: AbortSignal) => Promise<T>, every: number | ((data: T | undefined) => number) = 0, key?: string) {
   const [state, setState] = React.useState<{ from: unknown; data?: T; error?: string }>();
   const running = React.useRef<{ controller: AbortController; since: number } | null>(null);
 
@@ -127,23 +128,30 @@ export function useLoad<T>(load: (signal: AbortSignal) => Promise<T>, everyMs = 
   }, [load, key]);
 
   React.useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- state is only set once the answer arrives
     void reload();
+    return () => running.current?.controller.abort();
+  }, [reload]);
+
+  const current = state?.from === load ? state : undefined;
+  const data = current?.data ?? (key ? (remembered.get(key) as T | undefined) : undefined);
+  const everyMs = typeof every === "function" ? every(data) : every;
+
+  React.useEffect(() => {
+    if (!everyMs) return;
     const tick = () => {
       if (document.visibilityState !== "visible") return;
       // A slow answer is still on its way. Asking again would throw it away, and it might never arrive
       if (running.current && Date.now() - running.current.since < STUCK_MS) return;
       void reload();
     };
-    const timer = everyMs ? setInterval(tick, everyMs) : undefined;
-    if (everyMs) document.addEventListener("visibilitychange", tick);
+    const timer = setInterval(tick, everyMs);
+    document.addEventListener("visibilitychange", tick);
     return () => {
-      running.current?.controller.abort();
       clearInterval(timer);
       document.removeEventListener("visibilitychange", tick);
     };
   }, [reload, everyMs]);
 
-  const current = state?.from === load ? state : undefined;
-  const data = current?.data ?? (key ? (remembered.get(key) as T | undefined) : undefined);
   return { data, error: current?.error, loading: !current, reload };
 }

@@ -3,17 +3,26 @@ import { z } from "zod";
 import Message from "@/models/Message";
 import { accountFor, ComposeError } from "@/lib/messaging/compose";
 import { kickOutbox } from "@/lib/messaging/outbox";
+import { refreshPreview } from "@/lib/messaging/remove";
 import { retryProblem } from "@/lib/messaging/retry";
 import { messagingRoute, requireBrand } from "@/lib/messaging/route";
 
 export const maxDuration = 60;
-const Action = z.object({ action: z.enum(["cancel", "retry"]) });
+const Action = z.object({ action: z.enum(["cancel", "retry", "remove"]) });
 
 export const PATCH = messagingRoute<{ id: string }>("messages.inbox", async (req, person, { id }) => {
   const { action } = Action.parse(await req.json());
-  const message = await Message.findOne({ _id: id, direction: "OUTBOUND", conversationId: { $exists: true } });
+  const message = await Message.findOne({ _id: id, conversationId: { $exists: true }, ...(action === "remove" ? {} : { direction: "OUTBOUND" }) });
   if (!message) throw new ComposeError("This message no longer exists");
   requireBrand(person, message.business);
+
+  if (action === "remove") {
+    if (!person.isAdmin) throw new ComposeError("Only an admin can delete messages");
+    if (["QUEUED", "PAUSED", "SENDING"].includes(message.status)) throw new ComposeError("This message is still going out. Cancel it instead, or try again in a moment");
+    await Message.updateOne({ _id: id }, { $set: { hiddenAt: new Date(), isRead: true } });
+    await refreshPreview([message.conversationId]);
+    return NextResponse.json({ ok: true });
+  }
 
   if (action === "cancel") {
     const done = await Message.updateOne({ _id: id, status: { $in: ["QUEUED", "PAUSED"] } }, { $set: { status: "CANCELLED", errorReason: `Cancelled by ${person.name}` } });

@@ -12,7 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { api, errorText } from "./api";
 import { ConversationPanel } from "./ConversationPanel";
-import { BRANDS, brandLabel, ChannelIcon, Notice, shortTime, useLoad } from "./shared";
+import { BRANDS, brandLabel, Notice, shortTime, useLoad } from "./shared";
 
 interface Page {
   conversations: ConversationRow[];
@@ -26,7 +26,15 @@ const FILTERS = [
   { value: "waiting", label: "Needs a reply" },
 ];
 
-export function Inbox({ brands }: { brands: string[] }) {
+const toggle = (on: boolean) =>
+  cn(
+    "inline-flex h-10 cursor-pointer items-center justify-center whitespace-nowrap rounded-md px-3 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
+    on ? "bg-card text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"
+  );
+
+/** WhatsApp and email each have their own page, and this draws either one. */
+export function Inbox({ brands, channel }: { brands: string[]; channel: "WHATSAPP" | "EMAIL" }) {
+  const email = channel === "EMAIL";
   const pathname = usePathname();
   const params = useSearchParams();
   const openId = params.get("c");
@@ -38,19 +46,20 @@ export function Inbox({ brands }: { brands: string[] }) {
   const [olderError, setOlderError] = React.useState<string>();
 
   React.useEffect(() => {
-    const t = setTimeout(() => setSearch(typed.trim()), 300);
+    const t = setTimeout(() => setSearch(typed.trim()), 250);
     return () => clearTimeout(t);
   }, [typed]);
 
   const query = React.useMemo(() => {
-    const q = new URLSearchParams();
+    const q = new URLSearchParams({ channel });
     if (filter) q.set("filter", filter);
     if (brand) q.set("business", brand);
     if (search) q.set("search", search);
     return q.toString();
-  }, [filter, brand, search]);
+  }, [channel, filter, brand, search]);
   const load = React.useCallback((signal: AbortSignal) => api<Page>("GET", `/conversations?${query}`, undefined, signal), [query]);
-  const { data, error, loading, reload } = useLoad(load, 10_000, `conversations?${query}`);
+  // An open chat asks for its own messages, so the list can ask less often. Each question counts towards the hosting plan
+  const { data, error, reload } = useLoad(load, openId ? 10_000 : 5_000, `conversations?${query}`);
 
   const extra = older?.key === query ? older : undefined;
   const rows = React.useMemo(() => {
@@ -76,64 +85,64 @@ export function Inbox({ brands }: { brands: string[] }) {
   // Changes the address without asking the server to build the page again
   const open = (id?: string) => window.history.pushState(null, "", id ? `${pathname}?c=${id}` : pathname);
   const onChanged = React.useCallback(() => void reload(), [reload]);
+  const onDeleted = () => {
+    // Rows loaded by "Show older" do not refresh by themselves
+    setOlder(undefined);
+    open();
+  };
   const filtering = Boolean(filter || brand || search);
 
   return (
     <div className="flex h-[calc(100dvh-var(--header-height)-7.5rem)] min-h-[480px] overflow-hidden rounded-xl border border-border bg-card shadow-xs md:h-[calc(100dvh-var(--header-height)-4rem)]">
-      <section aria-label="Conversations" className={cn("w-full flex-col border-border lg:flex lg:w-96 lg:shrink-0 lg:border-r", openId ? "hidden" : "flex")}>
-        <div className="space-y-3 border-b border-border p-3">
-          <div className="flex items-center justify-between gap-2 px-1">
-            <h1 className="text-lg font-semibold text-foreground">Inbox</h1>
-            {data && data.unreadTotal > 0 && <span className="text-sm text-muted-foreground">{data.unreadTotal} unread</span>}
+      <section aria-label="Chats" className={cn("w-full flex-col border-border lg:flex lg:w-88 lg:shrink-0 lg:border-r", openId ? "hidden" : "flex")}>
+        <div className="space-y-3 border-b border-border p-4">
+          <div className="flex min-h-10 items-center justify-between gap-2">
+            <h1 className="text-xl font-semibold text-foreground">{email ? "Email" : "WhatsApp"}</h1>
+            {!email && data && data.unreadTotal > 0 && <span className="text-sm font-medium text-foreground">{data.unreadTotal} unread</span>}
+            <nav aria-label="Switch inbox" className="inline-flex rounded-lg bg-muted p-1 md:hidden">
+              <Link href="/messages" className={toggle(!email)} aria-current={!email ? "page" : undefined}>WhatsApp</Link>
+              <Link href="/messages/email" className={toggle(email)} aria-current={email ? "page" : undefined}>Email</Link>
+            </nav>
           </div>
           <div className="relative">
             <MagnifyingGlass size={18} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-            <label htmlFor="inbox-search" className="sr-only">Search conversations</label>
-            <Input id="inbox-search" type="search" className="pl-9" placeholder="Search name, phone or email" value={typed} onChange={(e) => setTyped(e.target.value)} />
+            <label htmlFor="inbox-search" className="sr-only">Search</label>
+            <Input id="inbox-search" type="search" className="h-11 pl-9" placeholder={email ? "Name or email address" : "Name or phone number"} value={typed} onChange={(e) => setTyped(e.target.value)} />
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <div role="group" aria-label="Show" className="inline-flex rounded-lg bg-muted p-1">
+          {!email && (
+            <div role="group" aria-label="Show" className="grid grid-cols-3 rounded-lg bg-muted p-1">
               {FILTERS.map((f) => (
-                <button
-                  key={f.value}
-                  type="button"
-                  aria-pressed={filter === f.value}
-                  onClick={() => setFilter(f.value)}
-                  className={cn(
-                    "h-9 cursor-pointer whitespace-nowrap rounded-md px-2.5 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
-                    filter === f.value ? "bg-card text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"
-                  )}
-                >
+                <button key={f.value} type="button" aria-pressed={filter === f.value} onClick={() => setFilter(f.value)} className={toggle(filter === f.value)}>
                   {f.label}
                 </button>
               ))}
             </div>
-            {brands.length > 1 && (
-              <select aria-label="Brand" value={brand} onChange={(e) => setBrand(e.target.value)} className={cn(selectClass, "h-11 w-auto min-w-28 flex-1")}>
-                <option value="">All brands</option>
-                {BRANDS.filter((b) => brands.includes(b.value)).map((b) => (
-                  <option key={b.value} value={b.value}>{b.label}</option>
-                ))}
-              </select>
-            )}
-          </div>
+          )}
+          {brands.length > 1 && (
+            <select aria-label="Brand" value={brand} onChange={(e) => setBrand(e.target.value)} className={cn(selectClass, "h-11")}>
+              <option value="">All brands</option>
+              {BRANDS.filter((b) => brands.includes(b.value)).map((b) => (
+                <option key={b.value} value={b.value}>{b.label}</option>
+              ))}
+            </select>
+          )}
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto">
           {error && <div className="p-3"><Notice tone="error">{error}</Notice></div>}
-          {loading && !data ? (
-            <div className="space-y-3 p-3">{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-16 w-full" />)}</div>
-          ) : rows.length === 0 && !error ? (
+          {!data ? (
+            !error && <div className="space-y-3 p-4" aria-label="Loading chats">{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-14 w-full" />)}</div>
+          ) : rows.length === 0 ? (
             <div className="space-y-3 p-6 text-center text-sm text-muted-foreground">
               {filtering ? (
                 <>
-                  <p>No conversations match.</p>
-                  <Button variant="outline" size="sm" onClick={() => { setFilter(""); setBrand(""); setTyped(""); }}>Clear filters</Button>
+                  <p>{filter === "unread" && !brand && !search ? "You have read everything." : filter === "waiting" && !brand && !search ? "Nobody is waiting for a reply." : "Nothing matches."}</p>
+                  <Button variant="outline" onClick={() => { setFilter(""); setBrand(""); setTyped(""); }}>Show all</Button>
                 </>
               ) : (
                 <>
-                  <p>No conversations yet. Open a lead and press Message to send the first one. Replies appear here.</p>
-                  <Button asChild variant="outline" size="sm"><Link href="/pipeline">Open pipeline</Link></Button>
+                  <p>{email ? "No emails sent yet. Open a lead and choose Email to write the first one." : "No chats yet. Open a lead and choose WhatsApp to send the first message."}</p>
+                  <Button asChild variant="outline"><Link href="/pipeline">Open pipeline</Link></Button>
                 </>
               )}
             </div>
@@ -150,20 +159,19 @@ export function Inbox({ brands }: { brands: string[] }) {
                       openId === r.id && "bg-muted"
                     )}
                   >
-                    <span className="flex w-full items-center gap-2">
-                      <ChannelIcon channel={r.channel} />
+                    <span className="flex w-full items-baseline gap-3">
                       <span className={cn("min-w-0 flex-1 truncate text-sm text-foreground", r.unread ? "font-semibold" : "font-medium")}>{r.name}</span>
-                      <span className="shrink-0 text-xs text-muted-foreground">{shortTime(r.at)}</span>
+                      <span className={cn("shrink-0 text-xs", r.unread ? "font-semibold text-foreground" : "text-muted-foreground")}>{shortTime(r.at)}</span>
                     </span>
-                    <span className="flex w-full items-center gap-2">
+                    <span className="flex w-full items-center gap-3">
                       <span className={cn("min-w-0 flex-1 truncate text-sm", r.unread ? "font-medium text-foreground" : "text-muted-foreground")}>
-                        {r.direction === "OUTBOUND" ? "You: " : ""}
-                        {r.preview}
+                        {!email && r.direction === "OUTBOUND" ? "You: " : ""}
+                        {r.preview || "No messages"}
                       </span>
                       {r.unread > 0 ? (
                         <span className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-primary px-1.5 text-xs font-semibold text-primary-foreground" aria-label={`${r.unread} unread`}>{r.unread}</span>
                       ) : (
-                        <span className="shrink-0 text-xs text-muted-foreground">{brandLabel(r.business)}</span>
+                        !brand && brands.length > 1 && <span className="shrink-0 text-xs text-muted-foreground">{brandLabel(r.business)}</span>
                       )}
                     </span>
                   </button>
@@ -172,17 +180,17 @@ export function Inbox({ brands }: { brands: string[] }) {
             </ul>
           )}
           {olderError && <div className="p-3"><Notice tone="error">{olderError}</Notice></div>}
-          {more && rows.length > 0 && (
-            <div className="p-3 text-center"><Button variant="outline" size="sm" onClick={loadOlder}>Show older</Button></div>
-          )}
+          {more && rows.length > 0 && <div className="p-3 text-center"><Button variant="outline" onClick={loadOlder}>Show older</Button></div>}
         </div>
       </section>
 
-      <section aria-label="Conversation" className={cn("min-w-0 flex-1 lg:block", openId ? "block" : "hidden")}>
+      <section aria-label="Chat" className={cn("min-w-0 flex-1 lg:block", openId ? "block" : "hidden")}>
         {openId ? (
-          <ConversationPanel key={openId} source={{ conversationId: openId }} onBack={() => open()} onChanged={onChanged} />
+          <ConversationPanel key={openId} source={{ conversationId: openId }} onBack={() => open()} onChanged={onChanged} onDeleted={onDeleted} />
         ) : (
-          <div className="grid h-full place-items-center p-8 text-center text-sm text-muted-foreground"><p>Choose a conversation to read and answer it.</p></div>
+          <div className="grid h-full place-items-center bg-background p-8 text-center text-sm text-muted-foreground">
+            <p>{email ? "Choose a person to see the emails sent to them." : "Choose a chat to read and answer it."}</p>
+          </div>
         )}
       </section>
     </div>

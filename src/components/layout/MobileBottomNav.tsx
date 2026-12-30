@@ -19,7 +19,7 @@ const ITEMS: Item[] = [
   { label: "Overview", href: "/accounts", icon: ChartPieSlice, permission: "accounts.overview" },
   { label: "Invoices", href: "/invoices", icon: Receipt, permission: "accounts.invoices" },
   { label: "Pipeline", href: "/pipeline", icon: Kanban, permission: "leads.pipeline" },
-  { label: "Inbox", href: "/messages", icon: ChatCircleText, permission: "messages.inbox" },
+  { label: "Chats", href: "/messages", icon: ChatCircleText, permission: "messages.inbox" },
   { label: "Clients", href: "/clients", icon: Buildings, permission: "clients" },
 ];
 
@@ -38,7 +38,7 @@ export function MobileBottomNav() {
     >
       {items.map((item) => {
         const Icon = item.icon;
-        const active = pathname === item.href || (item.href !== "/messages" && pathname.startsWith(`${item.href}/`));
+        const active = pathname === item.href || (item.href === "/messages" && pathname === "/messages/email") || (item.href !== "/messages" && pathname.startsWith(`${item.href}/`));
         return (
           <Link
             key={item.href}

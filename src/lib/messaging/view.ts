@@ -2,7 +2,7 @@ import "server-only";
 import Conversation, { type IConversation } from "@/models/Conversation";
 import FollowUp from "@/models/FollowUp";
 import Message from "@/models/Message";
-import MessagingAccount from "@/models/MessagingAccount";
+import MessagingAccount, { type IMessagingAccount } from "@/models/MessagingAccount";
 import type { ILead } from "@/models/Lead";
 import { formatPhone } from "./phone";
 import { WINDOW_MS, windowOpen } from "./status";
@@ -10,58 +10,55 @@ import { contactKeyFor, whyNotMessaged, type Channel } from "./store";
 import { readThread } from "./thread";
 import type { ChannelState, ThreadView } from "./types";
 
-/** Everything the conversation panel needs for one person: both channels, the messages, and running follow-ups. */
-export async function buildThreadView(input: { lead?: ILead | null; conversation?: IConversation | null; business: string }): Promise<ThreadView> {
-  const { lead, business } = input;
-  const channels: ChannelState[] = [];
-  const conversations: IConversation[] = [];
+function whyUnavailable(channel: Channel, key: string, account: Pick<IMessagingAccount, "isActive" | "blockedReason"> | null, stopped: "asked" | "dead-address" | null) {
+  if (!account?.isActive) return channel === "WHATSAPP" ? "No WhatsApp number is connected for this brand yet" : "No email address is connected for this brand yet";
+  if (account.blockedReason) return `Sending is stopped: ${account.blockedReason}`;
+  if (stopped === "dead-address") return `Mail to ${key} came back because the address does not work. Correct it on the lead`;
+  return undefined;
+}
 
-  for (const channel of ["WHATSAPP", "EMAIL"] as Channel[]) {
-    const fromLead = lead ? contactKeyFor(channel, lead) : undefined;
-    const own = input.conversation?.channel === channel ? input.conversation.contactKey : undefined;
-    const key = own ?? (fromLead?.ok ? fromLead.key : undefined);
-    if (!key) {
-      channels.push({ channel, optedOut: false, unavailable: fromLead && !fromLead.ok ? fromLead.reason : "No contact details" });
-      continue;
-    }
-    const [account, conversation, stopped] = await Promise.all([
-      MessagingAccount.findOne({ channel, business } as object).lean(),
-      Conversation.findOne({ channel, business, contactKey: key } as object),
-      whyNotMessaged(channel, key),
-    ]);
-    if (conversation) conversations.push(conversation);
-    channels.push({
-      channel,
-      address: channel === "EMAIL" ? key : key.startsWith("uid:") ? "Phone number hidden by WhatsApp" : formatPhone(key),
-      optedOut: stopped === "asked",
-      unavailable: !account?.isActive
-        ? channel === "WHATSAPP"
-          ? "No WhatsApp number is connected for this brand yet"
-          : "No email address is connected for this brand yet"
-        : account.blockedReason
-          ? `Sending is stopped: ${account.blockedReason}`
-          : stopped === "dead-address"
-            ? `Mail to ${key} came back because the address does not work. Correct it on the lead`
-            : undefined,
-      windowEndsAt:
-        channel === "WHATSAPP" && windowOpen(conversation?.lastInboundAt)
-          ? new Date(conversation!.lastInboundAt!.getTime() + WINDOW_MS).toISOString()
-          : undefined,
-    });
-  }
-
-  const [messages, running] = await Promise.all([
-    readThread(conversations, lead?._id),
-    lead ? FollowUp.find({ leadId: lead._id, status: "ACTIVE" }).lean() : [],
-  ]);
-  const followUps = await Promise.all(
+async function runningPlans(leadId: unknown, channel: Channel) {
+  const running = await FollowUp.find({ leadId: leadId as never, channel, status: "ACTIVE" }).lean();
+  const plans = await Promise.all(
     running.map(async (f) => {
       const next = await Message.findOne({ followUpId: f._id, status: "QUEUED" }).sort({ dueAt: 1 }).select("dueAt").lean();
       return { id: String(f._id), planName: f.planName, channel: f.channel, next: next?.dueAt?.toISOString() };
     })
   );
+  // A plan whose messages have all gone out is finished
+  return plans.filter((f) => f.next);
+}
+
+/** Everything the chat needs for one person on one channel: the messages, what can be sent now, and running plans. */
+export async function buildThreadView(input: { lead?: ILead | null; conversation?: IConversation | null; business: string; channel: Channel }): Promise<ThreadView> {
+  const { lead, business, channel } = input;
+  const fromLead = lead ? contactKeyFor(channel, lead) : undefined;
+  const key = input.conversation?.contactKey ?? (fromLead?.ok ? fromLead.key : undefined);
+
+  const [account, conversation, stopped, linked, followUps] = await Promise.all([
+    MessagingAccount.findOne({ channel, business } as object).lean(),
+    input.conversation ?? (key ? Conversation.findOne({ channel, business, contactKey: key } as object) : null),
+    key ? whyNotMessaged(channel, key) : null,
+    // The number or address on the lead may have been corrected since, so what was said on the old one still shows
+    lead ? Conversation.find({ leadId: lead._id, channel, business } as object).select("_id") : [],
+    lead ? runningPlans(lead._id, channel) : [],
+  ]);
+  const messages = await readThread([...(conversation ? [conversation] : []), ...linked], channel === "WHATSAPP" ? lead?._id : undefined);
+
+  const state: ChannelState = key
+    ? {
+        channel,
+        address: channel === "EMAIL" ? key : key.startsWith("uid:") ? "Phone number hidden by WhatsApp" : formatPhone(key),
+        optedOut: stopped === "asked",
+        unavailable: whyUnavailable(channel, key, account, stopped),
+        windowEndsAt: channel === "WHATSAPP" && windowOpen(conversation?.lastInboundAt) ? new Date(conversation!.lastInboundAt!.getTime() + WINDOW_MS).toISOString() : undefined,
+      }
+    : { channel, optedOut: false, unavailable: fromLead && !fromLead.ok ? fromLead.reason : "No contact details" };
+
   return {
-    conversationId: input.conversation ? String(input.conversation._id) : undefined,
+    conversationId: conversation ? String(conversation._id) : linked[0] ? String(linked[0]._id) : undefined,
+    channel,
+    repliesTo: channel === "EMAIL" ? account?.replyTo || account?.address : undefined,
     business,
     name: lead?.fullName || input.conversation?.name || "Unknown",
     lead: lead
@@ -74,10 +71,8 @@ export async function buildThreadView(input: { lead?: ILead | null; conversation
           email: lead.email,
         }
       : undefined,
-    channels,
+    channels: [state],
     messages,
-    // A plan whose messages have all gone out is finished
-    followUps: followUps.filter((f) => f.next),
+    followUps,
   };
 }
-

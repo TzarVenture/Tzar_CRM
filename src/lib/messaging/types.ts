@@ -30,6 +30,11 @@ export interface ChannelState {
 }
 
 export interface ThreadView {
+  channel: "WHATSAPP" | "EMAIL";
+  /** Email answers do not come into the CRM. They arrive in this mailbox. */
+  repliesTo?: string;
+  /** Owner and admins can clear and delete chats for the whole team. */
+  canRemove?: boolean;
   conversationId?: string;
   business: string;
   name: string;

@@ -9,14 +9,14 @@ export const maxDuration = 60;
 const INLINE = new Set(["image/jpeg", "image/png", "image/webp", "video/mp4", "video/3gpp", "audio/ogg", "audio/mpeg", "audio/mp4", "audio/aac", "audio/amr", "application/pdf"]);
 
 /** The photo, video or document of one message. Looked up by message, so access follows the conversation's brand. */
-export const GET = messagingRoute<{ id: string }>("messages.inbox", async (_req, person, { id }) => {
-  const message = await Message.findById(id).select("attachment business accountId").lean();
-  if (!message?.attachment?.metaMediaId) return problem("This file is not available", 404);
+export const GET = messagingRoute<{ id: string }>("messages.inbox", async (req, person, { id }) => {
+  const message = await Message.findById(id).select("attachment business accountId hiddenAt").lean();
+  if (!message?.attachment?.metaMediaId || message.hiddenAt) return problem("This file is not available", 404);
   requireBrand(person, message.business);
   const account = await MessagingAccount.findById(message.accountId).select("phoneNumberId").lean();
   let file: Response;
   try {
-    file = await openMedia(message.attachment.metaMediaId, account?.phoneNumberId);
+    file = await openMedia(message.attachment.metaMediaId, account?.phoneNumberId, req.headers.get("range"));
   } catch (err) {
     if (err instanceof NoAnswerError) throw err;
     if (err instanceof GraphError) return problem("WhatsApp no longer has this file", 404);
@@ -29,10 +29,14 @@ export const GET = messagingRoute<{ id: string }>("messages.inbox", async (_req,
   const headers: Record<string, string> = {
     "Content-Type": inline ? type : "application/octet-stream",
     "Content-Disposition": `${inline ? "inline" : "attachment"}; filename*=UTF-8''${name}`,
-    "Cache-Control": "private, max-age=3600",
+    "Cache-Control": "private, max-age=604800, immutable",
     "X-Content-Type-Options": "nosniff",
   };
   const length = file.headers.get("content-length");
   if (length) headers["Content-Length"] = length;
-  return new Response(file.body, { headers });
+  // Lets a video start and seek without downloading all of it first
+  const part = file.status === 206 ? file.headers.get("content-range") : null;
+  if (part) headers["Content-Range"] = part;
+  headers["Accept-Ranges"] = "bytes";
+  return new Response(file.body, { status: part ? 206 : 200, headers });
 });

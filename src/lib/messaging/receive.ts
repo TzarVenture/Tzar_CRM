@@ -72,7 +72,7 @@ async function leadFor(e: InboundEvent, account: IMessagingAccount): Promise<ILe
 }
 
 async function receiveMessage(e: InboundEvent, account: IMessagingAccount): Promise<void> {
-  const seen = await Message.exists({ providerId: e.id });
+  const seen = await Message.findOne({ providerId: e.id }).select("hiddenAt").lean();
   const existing = await Conversation.findOne({ channel: "WHATSAPP", business: account.business, contactKey: e.from } as object);
   const lead = existing?.leadId ? await Lead.findById(existing.leadId) : seen ? null : await leadFor(e, account);
   const conversation = await openConversation({
@@ -107,6 +107,7 @@ async function receiveMessage(e: InboundEvent, account: IMessagingAccount): Prom
         to: e.from,
         createdAt: e.at,
       });
+      await Conversation.updateOne({ _id: conversation._id, hidden: true }, { $unset: { hidden: 1 } });
     } catch (err) {
       if (!isDuplicate(err)) throw err;
     }
@@ -114,7 +115,8 @@ async function receiveMessage(e: InboundEvent, account: IMessagingAccount): Prom
 
   // Everything below is safe to repeat, so a webhook that failed halfway is finished by Meta's retry
   await Conversation.updateOne({ _id: conversation._id }, { $max: { lastInboundAt: e.at } });
-  await Conversation.updateOne(
+  // A repeat of a message that was since deleted here must not put its words back in the list
+  if (!seen?.hiddenAt) await Conversation.updateOne(
     { _id: conversation._id, $or: [{ lastMessageAt: { $exists: false } }, { lastMessageAt: { $lte: e.at } }] },
     { $set: { lastMessageAt: e.at, lastPreview: previewOf({ content: e.text, attachment }), lastDirection: "INBOUND" } }
   );

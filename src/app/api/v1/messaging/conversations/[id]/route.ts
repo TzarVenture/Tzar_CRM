@@ -6,7 +6,9 @@ import Lead from "@/models/Lead";
 import Message from "@/models/Message";
 import MessagingAccount from "@/models/MessagingAccount";
 import OptOut from "@/models/OptOut";
+import { addNote } from "@/lib/lead-detail";
 import { ComposeError } from "@/lib/messaging/compose";
+import { clearChat } from "@/lib/messaging/remove";
 import { markRead } from "@/lib/messaging/graph";
 import { messagingRoute, requireBrand } from "@/lib/messaging/route";
 import { addOptOut, contactKeyFor, type Channel } from "@/lib/messaging/store";
@@ -22,12 +24,13 @@ async function load(id: string, brands: Parameters<typeof requireBrand>[0]) {
 export const GET = messagingRoute<{ id: string }>("messages.inbox", async (_req, person, { id }) => {
   const conversation = await load(id, person);
   const lead = conversation.leadId ? await Lead.findById(conversation.leadId) : null;
-  return NextResponse.json(await buildThreadView({ lead, conversation, business: conversation.business }));
+  return NextResponse.json({ ...(await buildThreadView({ lead, conversation, business: conversation.business, channel: conversation.channel })), canRemove: person.isAdmin });
 });
 
 const Action = z.discriminatedUnion("action", [
   z.object({ action: z.literal("read") }),
   z.object({ action: z.literal("opt-out") }),
+  z.object({ action: z.enum(["clear", "delete"]) }),
   z.object({ action: z.literal("opt-in"), channel: z.enum(["WHATSAPP", "EMAIL"]) }),
 ]);
 
@@ -35,7 +38,16 @@ export const PATCH = messagingRoute<{ id: string }>("messages.inbox", async (req
   const input = Action.parse(await req.json());
   const { action } = input;
   const c = await load(id, person);
-  // The panel shows both channels of one person, so work out the address on each
+  if (input.action === "clear" || input.action === "delete") {
+    if (!person.isAdmin) throw new ComposeError("Only an admin can clear or delete a chat");
+    await clearChat(c, input.action);
+    if (c.leadId) {
+      const chat = c.channel === "EMAIL" ? "email history" : "WhatsApp chat";
+      await addNote(c.leadId, `${input.action === "clear" ? "Cleared" : "Deleted"} the ${chat} in the CRM.`, { id: person.id, name: person.name, isAdmin: true });
+    }
+    return NextResponse.json({ ok: true });
+  }
+  // Stopping covers WhatsApp and email, so work out the address on each
   const lead = action !== "read" && c.leadId ? await Lead.findById(c.leadId) : null;
   const keyOn = (channel: Channel) => {
     if (channel === c.channel) return c.contactKey;

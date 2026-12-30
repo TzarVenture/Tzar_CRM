@@ -5,10 +5,10 @@ import { retryProblem } from "./retry";
 import type { ThreadMessage } from "./types";
 
 /** The latest messages of a conversation, oldest first. Old WhatsApp records from before the rebuild are included. */
-export async function readThread(conversations: Pick<IConversation, "_id">[], leadId?: unknown): Promise<ThreadMessage[]> {
+export async function readThread(conversations: Pick<IConversation, "_id">[], legacyLeadId?: unknown): Promise<ThreadMessage[]> {
   const or: Record<string, unknown>[] = [{ conversationId: { $in: conversations.map((c) => c._id) } }];
-  if (leadId) or.push({ leadId, channel: "WHATSAPP", conversationId: { $exists: false } });
-  const rows = await Message.find({ $or: or, status: { $ne: "CANCELLED" } } as object).sort({ createdAt: -1 }).limit(200).lean();
+  if (legacyLeadId) or.push({ leadId: legacyLeadId, channel: "WHATSAPP", conversationId: { $exists: false } });
+  const rows = await Message.find({ $or: or, status: { $ne: "CANCELLED" }, hiddenAt: { $exists: false } } as object).sort({ createdAt: -1 }).limit(200).lean();
   const problems = new Map(
     await Promise.all(rows.filter((m) => m.status === "FAILED").map(async (m) => [String(m._id), await retryProblem(m)] as const))
   );

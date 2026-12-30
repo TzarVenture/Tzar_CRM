@@ -54,7 +54,8 @@ const PAGE_TITLES: [string, string, string][] = [
   ["/messages/follow-ups", "Messaging", "Follow-ups"],
   ["/messages/templates", "Messaging", "Templates"],
   ["/messages/senders", "Messaging", "Senders"],
-  ["/messages", "Messaging", "Inbox"],
+  ["/messages/email", "Messaging", "Email"],
+  ["/messages", "Messaging", "WhatsApp"],
   ["/team", "Administration", "Team"],
   ["/settings", "Administration", "Settings"],
 ];

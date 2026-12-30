@@ -165,7 +165,7 @@ export async function queueToContact(
     if (!later) {
       await Conversation.updateOne(
         { _id: conversation._id },
-        { $set: { lastMessageAt: new Date(), lastPreview: previewOf(message), lastDirection: "OUTBOUND" } }
+        { $set: { lastMessageAt: new Date(), lastPreview: previewOf(message), lastDirection: "OUTBOUND" }, $unset: { hidden: 1 } }
       );
     }
     return message;

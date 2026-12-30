@@ -2,9 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import dbConnect from "@/lib/db";
 import Client from "@/models/Client";
-import Lead from "@/models/Lead";
 import Message from "@/models/Message";
-import { auth } from "@/lib/auth";
+import { LeadError, openLead } from "@/lib/lead-detail";
 
 const ConvertLeadSchema = z.object({
   leadId: z.string().min(1, "Lead ID is required"),
@@ -16,11 +15,6 @@ const ConvertLeadSchema = z.object({
 
 export async function POST(req: Request) {
   try {
-    const session = await auth();
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
     const body = await req.json();
     const parseResult = ConvertLeadSchema.safeParse(body);
 
@@ -35,11 +29,7 @@ export async function POST(req: Request) {
       parseResult.data;
 
     await dbConnect();
-
-    const lead = await Lead.findById(leadId);
-    if (!lead) {
-      return NextResponse.json({ error: "Lead record not found" }, { status: 404 });
-    }
+    const { lead, person } = await openLead(leadId);
 
     // Check if client already converted
     const existingClient = await Client.findOne({ convertedFromLeadId: lead._id });
@@ -74,7 +64,7 @@ export async function POST(req: Request) {
       status: "ACTIVE",
       monthlyRetainerBudget,
       totalRevenueToDate: monthlyRetainerBudget,
-      accountManagerId: accountManagerId || lead.assignedTo || session.user.id,
+      accountManagerId: accountManagerId || lead.assignedTo || person.id,
       convertedFromLeadId: lead._id,
       portalAccessActive: true,
       portalPasscode,
@@ -85,7 +75,7 @@ export async function POST(req: Request) {
     lead.stageId = "closed-won";
     lead.status = "CONVERTED";
     lead.convertedClientId = newClient._id as any;
-    await lead.save();
+    await lead.save({ validateModifiedOnly: true });
 
     // Log timeline system note
     await Message.create({
@@ -107,6 +97,7 @@ export async function POST(req: Request) {
       { status: 201 }
     );
   } catch (error) {
+    if (error instanceof LeadError) return NextResponse.json({ error: error.message }, { status: error.status });
     console.error("Lead to Client Conversion Error:", error);
     return NextResponse.json(
       { error: "Failed to convert lead to client" },

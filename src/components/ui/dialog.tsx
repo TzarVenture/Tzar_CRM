@@ -23,6 +23,8 @@ export function DialogContent({
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-foreground/50 animate-fade-in" />
       <DialogPrimitive.Content
+        // A confirmation on top of this one handles its own Esc
+        onEscapeKeyDown={(e) => document.querySelector("dialog[open]") && e.preventDefault()}
         className={cn(
           "fixed left-1/2 top-1/2 z-50 w-[calc(100%-1.5rem)] max-w-lg max-h-[92vh] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-card shadow-2xl outline-none",
           scrollable ? "overflow-y-auto p-6" : "flex flex-col overflow-hidden",
@@ -33,7 +35,7 @@ export function DialogContent({
         {children}
         <DialogPrimitive.Close
           aria-label="Close"
-          className="absolute right-4 top-4 rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+          className="absolute right-3 top-3 grid size-11 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
         >
           <X size={18} />
         </DialogPrimitive.Close>

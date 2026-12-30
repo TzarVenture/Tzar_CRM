@@ -14,6 +14,8 @@ export interface Person {
   id: string;
   name: string;
   isOwner: boolean;
+  /** Owner or admin */
+  isAdmin: boolean;
   /** Brands this person may work with */
   brands: string[];
 }
@@ -42,6 +44,7 @@ export function messagingRoute<P extends Params = Params>(
       id,
       name: name || email || "Team member",
       isOwner: role === "SUPER_ADMIN",
+      isAdmin: role === "SUPER_ADMIN" || role === "ADMIN",
       brands: role === "SUPER_ADMIN" || role === "ADMIN" ? ALL_BRANDS : given,
     };
     try {

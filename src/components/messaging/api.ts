@@ -24,7 +24,12 @@ export interface UploadedFile {
   type: "image" | "video" | "document";
   fileName: string;
   size: number;
+  /** The file on this computer, so it can be shown without downloading it again */
+  preview?: string;
 }
+
+/** Files sent from this tab, by message id. They show at once instead of being fetched back from WhatsApp. */
+export const sentFiles = new Map<string, string>();
 
 /** Sends a file in pieces, because the server refuses large requests. `onProgress` gets 0 to 100. */
 export async function uploadFile(
@@ -39,7 +44,8 @@ export async function uploadFile(
     mimeType: file.type,
     size: file.size,
   });
-  for (let i = 0; i < parts; i++) {
+  let sent = 0;
+  const sendPart = async (i: number) => {
     const piece = file.slice(i * partSize, (i + 1) * partSize);
     let done = false;
     for (let attempt = 0; attempt < 3 && !done; attempt++) {
@@ -47,11 +53,14 @@ export async function uploadFile(
       done = Boolean(res?.ok);
     }
     if (!done) throw new Error("The upload was interrupted. Attach the file again");
-    onProgress(Math.round(((i + 1) / (parts + 1)) * 100));
-  }
+    onProgress(Math.round((++sent / (parts + 1)) * 100));
+  };
+  // Three at a time, which is quicker on a normal connection without flooding a slow one
+  let next = 0;
+  await Promise.all(Array.from({ length: 3 }, async () => { while (next < parts) await sendPart(next++); }));
   const result = await api<UploadedFile>("POST", `/uploads/${id}/complete${target.sample ? "?sample=1" : ""}`);
   onProgress(100);
-  return result;
+  return { ...result, preview: URL.createObjectURL(file) };
 }
 
 export const fileSize = (bytes: number) =>

@@ -85,6 +85,8 @@ export interface IMessage extends Document {
   sentAt?: Date;
   deliveredAt?: Date;
   readAt?: Date;
+  /** Removed from the chat in the CRM. The record stays, because sending, delivery reports and duplicate checks need it. */
+  hiddenAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -152,6 +154,7 @@ const MessageSchema: Schema<IMessage> = new Schema(
     sentAt: { type: Date },
     deliveredAt: { type: Date },
     readAt: { type: Date },
+    hiddenAt: { type: Date },
   },
   { timestamps: true }
 );

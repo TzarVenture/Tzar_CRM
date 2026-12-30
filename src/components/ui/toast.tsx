@@ -23,7 +23,19 @@ const STYLE: Record<Kind, { icon: React.ElementType; tone: string }> = {
   info: { icon: Info, tone: "text-info" },
 };
 
-/** Short messages in the bottom corner, in place of browser alert() pop-ups. */
+/** An open popup watches the page for clicks beside it. Closing a short message is not one, and must not close the popup. */
+function keepToItself(box: HTMLElement | null) {
+  if (!box) return;
+  const stop = (e: Event) => e.stopPropagation();
+  box.addEventListener("pointerdown", stop);
+  box.addEventListener("focusin", stop);
+  return () => {
+    box.removeEventListener("pointerdown", stop);
+    box.removeEventListener("focusin", stop);
+  };
+}
+
+/** Short messages at the top, clear of the Send button, in place of browser alert() pop-ups. */
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = React.useState<ToastItem[]>([]);
   const counter = React.useRef(0);
@@ -44,7 +56,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastContext.Provider value={api}>
       {children}
-      <div aria-live="polite" className="pointer-events-none fixed bottom-20 right-4 z-[80] flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2 md:bottom-4">
+      <div ref={keepToItself} aria-live="polite" className="pointer-events-none fixed left-1/2 top-20 sm:top-4 z-[80] -translate-x-1/2 flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2">
         {items.map((t) => {
           const { icon: Icon, tone } = STYLE[t.kind];
           return (
@@ -58,7 +70,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               <button
                 onClick={() => dismiss(t.id)}
                 aria-label="Dismiss"
-                className="rounded p-0.5 text-muted-foreground hover:text-foreground cursor-pointer"
+                className="-m-2 grid size-9 place-items-center rounded text-muted-foreground hover:text-foreground cursor-pointer"
               >
                 <X size={16} />
               </button>

@@ -7,7 +7,7 @@ import { signOut, useSession } from "next-auth/react";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import {
   Buildings,
-  ChatCircleText,
+  EnvelopeSimple,
   ChartPieSlice,
   ChartLineUp,
   Gear,
@@ -23,6 +23,7 @@ import {
   Table,
   UsersThree,
   Wallet,
+  WhatsappLogo,
   X,
   BookOpenText,
   type Icon,
@@ -69,7 +70,8 @@ const NAV_GROUPS: NavGroup[] = [
   {
     heading: "Messaging",
     items: [
-      { label: "Inbox", href: "/messages", icon: ChatCircleText, permission: "messages.inbox" },
+      { label: "WhatsApp", href: "/messages", icon: WhatsappLogo, permission: "messages.inbox" },
+      { label: "Email", href: "/messages/email", icon: EnvelopeSimple, permission: "messages.inbox" },
       { label: "Bulk messages", href: "/messages/bulk", icon: MegaphoneSimple, permission: "messages.bulk" },
       { label: "Follow-ups", href: "/messages/follow-ups", icon: ListChecks, permission: "messages.inbox" },
       { label: "Templates", href: "/messages/templates", icon: Notepad, permission: "messages.bulk" },

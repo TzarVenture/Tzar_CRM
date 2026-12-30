@@ -31,7 +31,7 @@ export default async function PipelinePage() {
   const initialPage = JSON.parse(JSON.stringify(firstPage));
 
   return (
-    <div className="animate-fade-in space-y-6">
+    <div>
       <SmartLeadGrid initialPage={initialPage} />
     </div>
   );

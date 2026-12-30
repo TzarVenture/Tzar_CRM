@@ -109,14 +109,32 @@ export async function uploadMedia(phoneNumberId: string, file: Buffer, mimeType:
   return res.id;
 }
 
-/** Streams a file held by Meta. The download address comes from Meta itself, never from the browser. */
-export async function openMedia(mediaId: string, phoneNumberId?: string): Promise<Response> {
+/** Meta's download addresses work for five minutes, so a second look or the next part of a video skips the lookup. */
+const mediaUrls = new Map<string, { url: string; until: number }>();
+
+async function mediaUrl(mediaId: string, phoneNumberId?: string): Promise<string> {
+  const known = mediaUrls.get(mediaId);
+  if (known && known.until > Date.now()) return known.url;
   const query = phoneNumberId ? `?phone_number_id=${encodeURIComponent(phoneNumberId)}` : "";
-  const info = await call<{ url: string }>(`${encodeURIComponent(mediaId)}${query}`);
-  const host = new URL(info.url).hostname;
-  const trusted = /(^|\.)(fbsbx\.com|facebook\.com|fbcdn\.net|whatsapp\.net)$/.test(host) || info.url.startsWith(BASE());
+  const { url } = await call<{ url: string }>(`${encodeURIComponent(mediaId)}${query}`);
+  const host = new URL(url).hostname;
+  const trusted = /(^|\.)(fbsbx\.com|facebook\.com|fbcdn\.net|whatsapp\.net)$/.test(host) || url.startsWith(BASE());
   if (!trusted) throw new GraphError("Unexpected media address", 0, 0);
-  return fetch(info.url, { headers: { Authorization: `Bearer ${whatsappToken()}` }, cache: "no-store", signal: AbortSignal.timeout(55_000) });
+  if (mediaUrls.size > 500) mediaUrls.clear();
+  mediaUrls.set(mediaId, { url, until: Date.now() + 4 * 60_000 });
+  return url;
+}
+
+/** Streams a file held by Meta. The download address comes from Meta itself, never from the browser. */
+export async function openMedia(mediaId: string, phoneNumberId?: string, range?: string | null): Promise<Response> {
+  const url = await mediaUrl(mediaId, phoneNumberId);
+  const file = await fetch(url, {
+    headers: { Authorization: `Bearer ${whatsappToken()}`, ...(range ? { Range: range } : {}) },
+    cache: "no-store",
+    signal: AbortSignal.timeout(55_000),
+  });
+  if (!file.ok) mediaUrls.delete(mediaId);
+  return file;
 }
 
 /** Template samples and profile pictures go through a different upload that returns a handle. */

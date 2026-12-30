@@ -35,6 +35,13 @@ export function templateReady(c: TemplateChoice, file: "upload" | "link" = "uplo
   return c.variables.every((v) => v.source !== "text" || v.text.trim());
 }
 
+/** The message as the person will read it. */
+export const templateText = (c: TemplateChoice, lead: LeadLike) =>
+  (c.template?.body ?? "").replace(/\{\{\s*([^}\s]+)\s*\}\}/g, (whole, name) => {
+    const v = c.variables.find((x) => x.key === `body:${name}`);
+    return v ? resolveVariable(v.source, v.text, lead) : whole;
+  });
+
 export function toDraft(c: TemplateChoice) {
   return {
     templateName: c.template?.name,
@@ -53,7 +60,7 @@ export function useTemplates(business: string | undefined, enabled = true) {
         : { connected: false, templates: [] },
     [business, enabled]
   );
-  return useLoad(load);
+  return useLoad(load, 0, business && enabled ? `templates?${business}` : undefined);
 }
 
 /** Picks an approved template, fills its blanks and shows exactly what the person will receive. */
