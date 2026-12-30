@@ -10,6 +10,10 @@ import { useSession } from "next-auth/react";
 import { ILead, BusinessSlug, KanbanStage } from "@/models/Lead";
 import { LeadWorkspaceDrawer } from "./LeadWorkspaceDrawer";
 import { CreateLeadModal } from "./CreateLeadModal";
+import { LeadMessageDialog } from "@/components/messaging/LeadMessageDialog";
+import { StartFollowUpDialog } from "@/components/messaging/ConversationPanel";
+import { savePicked } from "@/components/messaging/picked-leads";
+import { can } from "@/lib/permissions";
 import { useDialogBehavior } from "@/hooks/use-dialog";
 
 function FacebookIcon(props: React.SVGProps<SVGSVGElement>) {
@@ -128,6 +132,10 @@ export function SmartLeadGrid({ initialPage }: SmartLeadGridProps) {
 
   // Bulk Selection & Deletion State
   const [selectedLeadIds, setSelectedLeadIds] = useState<string[]>([]);
+  const [messagingLead, setMessagingLead] = useState<{ id: string; name: string } | null>(null);
+  const [followUpOpen, setFollowUpOpen] = useState(false);
+  const canMessage = can({ role: userRole, permissions: session?.user?.permissions }, "messages.inbox");
+  const canSendBulk = can({ role: userRole, permissions: session?.user?.permissions }, "messages.bulk");
   const [isDeletingBulk, setIsDeletingBulk] = useState(false);
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
 
@@ -918,9 +926,31 @@ export function SmartLeadGrid({ initialPage }: SmartLeadGridProps) {
               Clear selection
             </button>
 
+            {canSendBulk && (
+              <button
+                onClick={() => {
+                  savePicked(selectedLeadIds);
+                  router.push("/messages/bulk/new?picked=1");
+                }}
+                className="inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-lg bg-primary px-3.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover cursor-pointer"
+              >
+                <MessageSquare className="w-4 h-4" />
+                Message selected
+              </button>
+            )}
+
+            {canMessage && (
+              <button
+                onClick={() => (selectedLeadIds.length > 200 ? notify("error", "Pick up to 200 leads at a time for a follow-up plan.") : setFollowUpOpen(true))}
+                className="inline-flex h-9 items-center whitespace-nowrap rounded-lg border border-input bg-card px-3 text-sm font-medium text-foreground transition-colors hover:bg-muted cursor-pointer"
+              >
+                Start follow-up
+              </button>
+            )}
+
             <button
               onClick={() => handleExportExcel("selected")}
-              className="inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-lg bg-primary px-3.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover cursor-pointer"
+              className="inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-lg border border-input bg-card px-3.5 text-sm font-medium text-foreground transition-colors hover:bg-muted cursor-pointer"
               title="Download the selected leads as an Excel file"
             >
               <Download className="w-4 h-4" />
@@ -1052,16 +1082,15 @@ export function SmartLeadGrid({ initialPage }: SmartLeadGridProps) {
                   </div>
 
                   <div className="flex items-center gap-1.5">
-                    {/* WhatsApp Quick Link */}
-                    <a
-                      href={`https://wa.me/${(lead.phone || "").replace(/[^0-9]/g, "")}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="p-2 rounded-lg border border-border bg-card text-foreground hover:bg-muted transition-colors"
-                      title="Chat on WhatsApp"
+                    <button
+                      type="button"
+                      onClick={() => setMessagingLead({ id: lead._id!.toString(), name: lead.fullName || "this lead" })}
+                      className="p-2 rounded-lg border border-border bg-card text-foreground hover:bg-muted transition-colors cursor-pointer"
+                      title="Send a message"
+                      aria-label={`Send a message to ${lead.fullName || "this lead"}`}
                     >
                       <MessageSquare className="w-3.5 h-3.5" />
-                    </a>
+                    </button>
 
                     {/* Phone Call Link */}
                     <a
@@ -1256,16 +1285,15 @@ export function SmartLeadGrid({ initialPage }: SmartLeadGridProps) {
 
                       <td className="py-3 pl-3 pr-4 text-right" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-end gap-1.5">
-                          <a
-                            href={`https://wa.me/${(lead.phone || "").replace(/[^0-9]/g, "")}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="p-2 rounded-lg border border-border bg-card text-foreground hover:bg-muted transition-colors"
-                            title="Chat on WhatsApp"
-                            aria-label="Chat on WhatsApp"
+                          <button
+                            type="button"
+                            onClick={() => setMessagingLead({ id: lead._id!.toString(), name: lead.fullName || "this lead" })}
+                            className="p-2 rounded-lg border border-border bg-card text-foreground hover:bg-muted transition-colors cursor-pointer"
+                            title="Send a message"
+                            aria-label={`Send a message to ${lead.fullName || "this lead"}`}
                           >
-                            <Send className="w-4 h-4" />
-                          </a>
+                            <MessageSquare className="w-4 h-4" />
+                          </button>
                           <button
                             onClick={() => openLead(lead)}
                             className="p-2 rounded-lg border border-border bg-card text-foreground hover:bg-muted transition-colors cursor-pointer"
@@ -1315,6 +1343,17 @@ export function SmartLeadGrid({ initialPage }: SmartLeadGridProps) {
           reload();
         }}
       />
+
+      {followUpOpen && (
+        <StartFollowUpDialog
+          leadIds={selectedLeadIds}
+          title={`Start a follow-up for ${selectedLeadIds.length} ${selectedLeadIds.length === 1 ? "lead" : "leads"}`}
+          onClose={() => setFollowUpOpen(false)}
+          onStarted={() => setSelectedLeadIds([])}
+        />
+      )}
+
+      {messagingLead && <LeadMessageDialog leadId={messagingLead.id} name={messagingLead.name} onClose={() => setMessagingLead(null)} />}
 
       {/* Manual Create Lead Modal */}
       <CreateLeadModal

@@ -78,6 +78,20 @@ await fetch(`${process.env.CRM_URL}/api/v1/ingest`, {
 - **Verify token:** the value of `META_VERIFY_TOKEN`
 - `META_APP_SECRET` must be set. Deliveries without a valid Meta signature are rejected.
 
+## Messaging (WhatsApp and email)
+
+Everything is under **Messaging** in the sidebar. WhatsApp goes through Meta's Cloud API and email through Brevo. `src/lib/messaging` holds the logic; every outgoing message is a `Message` record that `outbox.ts` sends once.
+
+To set it up:
+
+1. Set `WHATSAPP_TOKEN`, `WHATSAPP_BUSINESS_ACCOUNT_ID`, `WHATSAPP_APP_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, `BREVO_API_KEY`, `BREVO_WEBHOOK_SECRET` and `CRON_SECRET`. `NEXT_PUBLIC_APP_URL` must be the public address of the CRM.
+2. In the Meta app, set the WhatsApp webhook to `https://<crm-domain>/api/v1/webhooks/whatsapp` with `WHATSAPP_VERIFY_TOKEN`, and subscribe to `messages`, `message_template_status_update` and `user_preferences`.
+3. In Brevo, verify the sending domains and create a transactional webhook to `https://<crm-domain>/api/v1/webhooks/email` with bearer authentication, using `BREVO_WEBHOOK_SECRET` as the token.
+4. Call `https://<crm-domain>/api/v1/messaging/worker` every minute with the header `Authorization: Bearer <CRON_SECRET>`. Without this, scheduled messages and follow-ups do not go out on time. Vercel's Hobby plan only allows daily cron jobs, so use the Pro plan or an outside scheduler.
+5. Connect each brand's number and address under **Messaging > Senders**. That page shows whether the timer is really running.
+
+Uploaded files are passed on to Meta or Brevo and are not kept in the database.
+
 ## Deployment
 
 Pushing to `main` deploys to production on Vercel. Environment variables are managed in the Vercel project settings, and a change to them needs a redeploy.

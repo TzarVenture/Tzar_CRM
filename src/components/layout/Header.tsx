@@ -49,6 +49,12 @@ const PAGE_TITLES: [string, string, string][] = [
   ["/pipeline", "Leads & Clients", "Pipeline"],
   ["/leads", "Leads & Clients", "Lead"],
   ["/clients", "Leads & Clients", "Clients"],
+  // Longer addresses first: the first match wins
+  ["/messages/bulk", "Messaging", "Bulk messages"],
+  ["/messages/follow-ups", "Messaging", "Follow-ups"],
+  ["/messages/templates", "Messaging", "Templates"],
+  ["/messages/senders", "Messaging", "Senders"],
+  ["/messages", "Messaging", "Inbox"],
   ["/team", "Administration", "Team"],
   ["/settings", "Administration", "Settings"],
 ];

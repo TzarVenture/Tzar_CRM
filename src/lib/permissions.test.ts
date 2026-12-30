@@ -10,7 +10,7 @@ describe("permissions", () => {
   it("uses role defaults until the owner picks a custom list", () => {
     expect(effectivePermissions({ role: "ACCOUNTANT" })).toContain("accounts.invoices");
     expect(effectivePermissions({ role: "ACCOUNTANT" })).not.toContain("leads.pipeline");
-    expect(effectivePermissions({ role: "BDE" })).toEqual(["leads.pipeline"]);
+    expect(effectivePermissions({ role: "BDE" })).toEqual(["leads.pipeline", "messages.inbox"]);
   });
 
   it("a custom list replaces the defaults, even when empty", () => {

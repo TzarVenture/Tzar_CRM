@@ -5,6 +5,7 @@ import Lead from "@/models/Lead";
 import Message from "@/models/Message";
 import FileAsset from "@/models/FileAsset";
 import { auth } from "@/lib/auth";
+import { forgetLeads } from "@/lib/messaging/store";
 
 const UpdateLeadSchema = z.object({
   fullName: z.string().min(1).optional(),
@@ -43,7 +44,8 @@ export async function GET(
       return NextResponse.json({ error: "Lead not found" }, { status: 404 });
     }
 
-    const messages = await Message.find({ leadId: lead._id })
+    // Notes only. Conversations have their own permission and come from /api/v1/messaging
+    const messages = await Message.find({ leadId: lead._id, channel: "SYSTEM_NOTE" })
       .sort({ createdAt: 1 })
       .populate("senderId", "name email avatarUrl");
 
@@ -142,8 +144,7 @@ export async function DELETE(
       return NextResponse.json({ error: "Lead not found" }, { status: 404 });
     }
 
-    // Clean up related messages
-    await Message.deleteMany({ leadId: id });
+    await forgetLeads([id]);
 
     return NextResponse.json(
       { status: "success", message: "Lead deleted successfully" },

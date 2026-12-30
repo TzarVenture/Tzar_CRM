@@ -4,7 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
-import { ChartPieSlice, Receipt, Kanban, Buildings, List, type Icon } from "@phosphor-icons/react";
+import { ChartPieSlice, Receipt, Kanban, Buildings, ChatCircleText, List, type Icon } from "@phosphor-icons/react";
 import { useMobileNav } from "./MobileNavContext";
 import { can, type PermissionKey } from "@/lib/permissions";
 
@@ -19,6 +19,7 @@ const ITEMS: Item[] = [
   { label: "Overview", href: "/accounts", icon: ChartPieSlice, permission: "accounts.overview" },
   { label: "Invoices", href: "/invoices", icon: Receipt, permission: "accounts.invoices" },
   { label: "Pipeline", href: "/pipeline", icon: Kanban, permission: "leads.pipeline" },
+  { label: "Inbox", href: "/messages", icon: ChatCircleText, permission: "messages.inbox" },
   { label: "Clients", href: "/clients", icon: Buildings, permission: "clients" },
 ];
 
@@ -27,7 +28,8 @@ export function MobileBottomNav() {
   const { data: session } = useSession();
   const { openMobileMenu } = useMobileNav();
   const person = { role: session?.user?.role, permissions: session?.user?.permissions };
-  const items = ITEMS.filter((i) => can(person, i.permission));
+  // Four at most, so that every button stays wide enough to tap. The rest are under More.
+  const items = ITEMS.filter((i) => can(person, i.permission)).slice(0, 4);
 
   return (
     <nav
@@ -36,7 +38,7 @@ export function MobileBottomNav() {
     >
       {items.map((item) => {
         const Icon = item.icon;
-        const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+        const active = pathname === item.href || (item.href !== "/messages" && pathname.startsWith(`${item.href}/`));
         return (
           <Link
             key={item.href}

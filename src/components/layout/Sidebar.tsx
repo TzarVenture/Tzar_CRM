@@ -7,10 +7,15 @@ import { signOut, useSession } from "next-auth/react";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import {
   Buildings,
+  ChatCircleText,
   ChartPieSlice,
   ChartLineUp,
   Gear,
   Kanban,
+  ListChecks,
+  MegaphoneSimple,
+  Notepad,
+  Plugs,
   Receipt,
   CaretLeft,
   CaretRight,
@@ -59,6 +64,16 @@ const NAV_GROUPS: NavGroup[] = [
       { label: "Lead Dashboard", href: "/lead-dashboard", icon: ChartLineUp, permission: "leads.dashboard" },
       { label: "Pipeline", href: "/pipeline", icon: Kanban, permission: "leads.pipeline" },
       { label: "Clients", href: "/clients", icon: Buildings, permission: "clients" },
+    ],
+  },
+  {
+    heading: "Messaging",
+    items: [
+      { label: "Inbox", href: "/messages", icon: ChatCircleText, permission: "messages.inbox" },
+      { label: "Bulk messages", href: "/messages/bulk", icon: MegaphoneSimple, permission: "messages.bulk" },
+      { label: "Follow-ups", href: "/messages/follow-ups", icon: ListChecks, permission: "messages.inbox" },
+      { label: "Templates", href: "/messages/templates", icon: Notepad, permission: "messages.bulk" },
+      { label: "Senders", href: "/messages/senders", icon: Plugs, roles: ["SUPER_ADMIN"] },
     ],
   },
   {
@@ -163,7 +178,8 @@ export default function Sidebar() {
     [userRole, permissions]
   );
 
-  const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
+  // The inbox is /messages itself, so its sibling pages must not light it up too
+  const isActive = (href: string) => pathname === href || (href !== "/messages" && pathname.startsWith(`${href}/`));
 
   const renderNavItems = (isMobile = false) => {
     const compact = isCollapsed && !isMobile;

@@ -6,6 +6,7 @@ import { useSession } from "next-auth/react";
 import { ArrowLeft, Buildings, Envelope, Phone, MapPin, CalendarBlank, Clock, PaperPlaneTilt, ChatText, Warning, UserCheck, PencilSimple, FloppyDisk, SpinnerGap, Trash, Check, WhatsappLogo } from "@phosphor-icons/react";
 import { ILead, BusinessSlug, KanbanStage } from "@/models/Lead";
 import { ConfirmDialog } from "@/components/invoices/ConfirmDialog";
+import { LeadMessageDialog } from "@/components/messaging/LeadMessageDialog";
 import {
   TitepoSpecsCard,
   TzarSpecsCard,
@@ -30,6 +31,9 @@ const STAGES: { id: KanbanStage; name: string }[] = [
   { id: "closed-lost", name: "Closed Lost" },
 ];
 
+/** Messages open in their own window, so the notes list leaves them out. */
+const onlyNotes = (rows: { channel: string }[] = []) => rows.filter((m) => m.channel === "SYSTEM_NOTE");
+
 export default function LeadDetailPage() {
   const params = useParams();
   const router = useRouter();
@@ -50,6 +54,7 @@ export default function LeadDetailPage() {
   const [isConverting, setIsConverting] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [messaging, setMessaging] = useState<"WHATSAPP" | "EMAIL" | null>(null);
   const [notice, setNotice] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
 
   // Timeline Notes State
@@ -79,7 +84,7 @@ export default function LeadDetailPage() {
           setStageInput(data.lead.stageId || "new-lead");
         }
         if (data.messages) {
-          setNotesList(data.messages);
+          setNotesList(onlyNotes(data.messages));
         }
       } catch (err: any) {
         console.error("Fetch lead detail error:", err);
@@ -106,7 +111,7 @@ export default function LeadDetailPage() {
       if (data.lead) {
         setLead(data.lead);
         const refRes = await fetch(`/api/v1/leads/${lead._id}`).then((r) => r.json());
-        if (refRes.messages) setNotesList(refRes.messages);
+        if (refRes.messages) setNotesList(onlyNotes(refRes.messages));
       }
     } catch (err) {
       console.error("Failed to update stage:", err);
@@ -155,7 +160,7 @@ export default function LeadDetailPage() {
       if (res.ok) {
         setNewNoteContent("");
         const refRes = await fetch(`/api/v1/leads/${lead._id}`).then((r) => r.json());
-        if (refRes.messages) setNotesList(refRes.messages);
+        if (refRes.messages) setNotesList(onlyNotes(refRes.messages));
       }
     } catch (err) {
       console.error("Add note error:", err);
@@ -361,9 +366,9 @@ export default function LeadDetailPage() {
               <div className="min-w-0">
                 <dt className={fieldLabel}>Email</dt>
                 <dd className={fieldValue}>
-                  <a href={`mailto:${lead.email}`} className="inline-flex items-center gap-1.5 hover:underline">
+                  <button type="button" onClick={() => setMessaging("EMAIL")} className="inline-flex cursor-pointer items-center gap-1.5 break-all text-left hover:underline">
                     <Envelope size={16} className="shrink-0 text-muted-foreground" /> {lead.email || "Not given"}
-                  </a>
+                  </button>
                 </dd>
               </div>
               <div className="min-w-0">
@@ -485,22 +490,15 @@ export default function LeadDetailPage() {
           <section className={card + " space-y-4"}>
             <h2 className={cardTitle}>Contact this lead</h2>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <a
-                href={`https://wa.me/${(lead.phone || "").replace(/[^0-9]/g, "")}?text=${encodeURIComponent(
-                  `Hello ${lead.fullName || ""}, thank you for contacting ${currentBrand.label}.`
-                )}`}
-                target="_blank"
-                rel="noreferrer"
-                className={primaryButton}
-              >
+              <button type="button" onClick={() => setMessaging("WHATSAPP")} className={primaryButton}>
                 <WhatsappLogo size={18} /> WhatsApp
-              </a>
+              </button>
               <a href={`tel:${lead.phone}`} className={outlineButton}>
                 <Phone size={18} /> Call
               </a>
-              <a href={`mailto:${lead.email}`} className={outlineButton}>
+              <button type="button" onClick={() => setMessaging("EMAIL")} className={outlineButton}>
                 <Envelope size={18} /> Email
-              </a>
+              </button>
             </div>
           </section>
 
@@ -547,6 +545,8 @@ export default function LeadDetailPage() {
           </section>
         </div>
       </div>
+
+      {messaging && <LeadMessageDialog leadId={leadId} name={lead.fullName || "this lead"} startWith={messaging} onClose={() => setMessaging(null)} />}
 
       {deleteOpen && (
         <ConfirmDialog

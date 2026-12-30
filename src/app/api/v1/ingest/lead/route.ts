@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { z } from "zod";
 import dbConnect from "@/lib/db";
 import Lead, { BusinessSlug, LeadSource } from "@/models/Lead";
@@ -9,8 +9,12 @@ import {
   calculateLeadScore,
   generateLeadCustomId,
 } from "@/lib/lead-utils";
-import { sendAutoWelcomeWhatsApp } from "@/lib/whatsapp";
+import { autoStartFollowUps } from "@/lib/messaging/compose";
+import { runOutbox } from "@/lib/messaging/outbox";
+import { messagingDb } from "@/lib/messaging/store";
 import { matchIngestKey } from "@/lib/ingest-key";
+
+export const maxDuration = 60;
 
 const IngestLeadSchema = z.object({
   business: z.enum(["tzar", "adshalaa", "crownleaf", "titepo"]).default("tzar"),
@@ -261,14 +265,17 @@ export async function POST(req: Request) {
       status: "DELIVERED",
     });
 
-    // Industry Feature: Trigger Automated WhatsApp Welcome Template
-    sendAutoWelcomeWhatsApp({
-      leadId: newLead._id.toString(),
-      fullName,
-      phone,
-      business,
-      service: interestedServices[0] || requirementsMessage,
-    }).catch((waErr) => console.warn("WhatsApp Auto-Welcome Notice:", waErr.message));
+    // Start any follow-up plan the owner has switched on for new website leads. This runs after the reply has
+    // gone back to the website, and nothing is sent unless a plan is on and a sender is connected.
+    after(async () => {
+      try {
+        await messagingDb();
+        await autoStartFollowUps(newLead._id);
+        await runOutbox();
+      } catch (err) {
+        console.error("Automatic follow-up error:", err);
+      }
+    });
 
     return NextResponse.json(
       {

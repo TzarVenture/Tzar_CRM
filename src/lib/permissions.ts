@@ -13,6 +13,8 @@ export const PERMISSIONS = [
   { key: "leads.dashboard", label: "Lead dashboard", group: "Leads & Clients" },
   { key: "leads.pipeline", label: "Pipeline and leads", group: "Leads & Clients" },
   { key: "clients", label: "Clients", group: "Leads & Clients" },
+  { key: "messages.inbox", label: "Message leads one to one, and start follow-ups", group: "Messaging" },
+  { key: "messages.bulk", label: "Bulk messages, follow-up plans and templates", group: "Messaging" },
 ] as const;
 
 export type PermissionKey = (typeof PERMISSIONS)[number]["key"];
@@ -26,8 +28,8 @@ export const ROLE_DEFAULTS: Record<string, PermissionKey[]> = {
   SUPER_ADMIN: ALL_PERMISSION_KEYS,
   ADMIN: ALL_PERMISSION_KEYS,
   ACCOUNTANT: ACCOUNT_KEYS,
-  SALES_MANAGER: ["leads.dashboard", "leads.pipeline", "clients"],
-  BDE: ["leads.pipeline"],
+  SALES_MANAGER: ["leads.dashboard", "leads.pipeline", "clients", "messages.inbox", "messages.bulk"],
+  BDE: ["leads.pipeline", "messages.inbox"],
   MEDIA_BUYER: ["leads.dashboard", "leads.pipeline"],
   ACCOUNT_MANAGER: ["clients", "leads.pipeline"],
   CLIENT: [],
@@ -106,6 +108,8 @@ export function homePath(permissions: readonly string[]): string {
     ["leads.pipeline", "/pipeline"],
     ["leads.dashboard", "/lead-dashboard"],
     ["clients", "/clients"],
+    ["messages.inbox", "/messages"],
+    ["messages.bulk", "/messages/bulk"],
     ["accounts.ledger", "/ledger"],
     ["accounts.expenses", "/expenses"],
     ["accounts.gst", "/gst-reports"],

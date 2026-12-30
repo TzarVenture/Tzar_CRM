@@ -16,13 +16,16 @@ export default auth(function proxy(req: NextRequest & { auth: { user?: { role?: 
     pathname.startsWith("/api/v1/ingest") ||
     pathname.startsWith("/api/v1/webhooks") ||
     pathname.startsWith("/api/auth") ||
-    pathname.startsWith("/api/v1/portal")
+    pathname.startsWith("/api/v1/portal") ||
+    // Checks its own secret: called by the scheduler, not by a signed-in person
+    pathname === "/api/v1/messaging/worker" ||
+    pathname.startsWith("/api/v1/unsubscribe/")
   ) {
     return NextResponse.next();
   }
 
   // ─── 2. Always allow: client portal ───────────────────────────────────────
-  if (pathname.startsWith("/portal")) {
+  if (pathname.startsWith("/portal") || pathname.startsWith("/unsubscribe/")) {
     return NextResponse.next();
   }
 

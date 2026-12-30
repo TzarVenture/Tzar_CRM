@@ -7,6 +7,7 @@ import { ILead, BusinessSlug, KanbanStage } from "@/models/Lead";
 import { useDialogBehavior } from "@/hooks/use-dialog";
 import { useToast } from "@/components/ui/toast";
 import { ConfirmDialog } from "@/components/invoices/ConfirmDialog";
+import { ConversationPanel } from "@/components/messaging/ConversationPanel";
 import {
   TitepoSpecsCard,
   TzarSpecsCard,
@@ -47,6 +48,9 @@ function sourceText(source?: string): string {
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
+/** Messages have their own tab, so the notes list leaves them out. */
+const onlyNotes = (rows: { channel: string }[]) => rows.filter((m) => m.channel === "SYSTEM_NOTE");
+
 export function LeadWorkspaceDrawer({
   lead,
   isOpen,
@@ -58,6 +62,11 @@ export function LeadWorkspaceDrawer({
   const isSuperAdmin = session?.user?.role === "SUPER_ADMIN";
 
   const [activeTab, setActiveTab] = useState<"overview" | "chat" | "activity" | "files">("overview");
+  const [chatChannel, setChatChannel] = useState<"WHATSAPP" | "EMAIL">("WHATSAPP");
+  const openChat = (channel: "WHATSAPP" | "EMAIL") => {
+    setChatChannel(channel);
+    setActiveTab("chat");
+  };
 
   // Lead Editing State
   const [isEditing, setIsEditing] = useState(false);
@@ -93,7 +102,7 @@ export function LeadWorkspaceDrawer({
         .then((res) => res.json())
         .then((data) => {
           if (data.messages) {
-            setNotesList(data.messages);
+            setNotesList(onlyNotes(data.messages));
           }
           if (data.lead) {
             setBudgetInput(data.lead.estimatedBudget || 0);
@@ -158,7 +167,7 @@ export function LeadWorkspaceDrawer({
 
         // Refresh notes timeline
         const refRes = await fetch(`/api/v1/leads/${lead._id}`).then((r) => r.json());
-        if (refRes.messages) setNotesList(refRes.messages);
+        if (refRes.messages) setNotesList(onlyNotes(refRes.messages));
       } else {
         notify("error", data.error || "Could not convert this lead.");
       }
@@ -211,7 +220,7 @@ export function LeadWorkspaceDrawer({
 
         // Refresh notes timeline
         const refRes = await fetch(`/api/v1/leads/${lead._id}`).then((r) => r.json());
-        if (refRes.messages) setNotesList(refRes.messages);
+        if (refRes.messages) setNotesList(onlyNotes(refRes.messages));
       }
     } catch (err) {
       console.error("Failed to update stage:", err);
@@ -243,7 +252,7 @@ export function LeadWorkspaceDrawer({
 
         // Refresh notes list to display new stage/details system log
         const refRes = await fetch(`/api/v1/leads/${lead._id}`).then((r) => r.json());
-        if (refRes.messages) setNotesList(refRes.messages);
+        if (refRes.messages) setNotesList(onlyNotes(refRes.messages));
       }
     } catch (err) {
       console.error("Failed to update lead details:", err);
@@ -404,17 +413,13 @@ export function LeadWorkspaceDrawer({
 
             {/* Quick Action Buttons */}
             <div className="flex items-center gap-2">
-              <a
-                href={`https://wa.me/${(lead.phone || "").replace(/\D/g, "")}?text=${encodeURIComponent(
-                  `Hi ${lead.fullName || ""}! Thank you for inquiring with ${currentBrand.label}. How can our team assist you today?`
-                )}`}
-                target="_blank"
-                rel="noreferrer"
-                className="px-3 py-1.5 text-sm font-medium bg-primary hover:bg-primary-hover text-primary-foreground rounded-lg transition-colors flex items-center gap-1.5"
-                title="Send 1-Click WhatsApp Message"
+              <button
+                type="button"
+                onClick={() => openChat("WHATSAPP")}
+                className="px-3 py-1.5 text-sm font-medium bg-primary hover:bg-primary-hover text-primary-foreground rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
               >
-                <Send className="w-3.5 h-3.5" /> WhatsApp
-              </a>
+                <MessageSquare className="w-3.5 h-3.5" /> Message
+              </button>
 
               <a
                 href={`tel:${lead.phone}`}
@@ -515,12 +520,13 @@ export function LeadWorkspaceDrawer({
                 <div className="grid grid-cols-1 sm:grid-cols-2 [&>*]:min-w-0 gap-4 text-sm">
                   <div>
                     <p className="text-muted-foreground font-medium">Email Address</p>
-                    <a
-                      href={`mailto:${lead.email}`}
-                      className="font-semibold text-foreground hover:underline flex items-center gap-1 mt-0.5 break-all"
+                    <button
+                      type="button"
+                      onClick={() => openChat("EMAIL")}
+                      className="font-semibold text-foreground hover:underline flex items-center gap-1 mt-0.5 break-all text-left cursor-pointer"
                     >
                       <Mail className="w-3.5 h-3.5 text-muted-foreground" /> {lead.email || "N/A"}
-                    </a>
+                    </button>
                   </div>
 
                   <div>
@@ -817,42 +823,17 @@ export function LeadWorkspaceDrawer({
 
               {/* Right Column (60% width): Zoho CRM Activity Hub & Communication Stream */}
               <div className="xl:col-span-7 space-y-6">
-                {/* Quick Communication Hub */}
                 <div className="bg-card p-5 rounded-2xl border border-border space-y-4 shadow-2xs">
-                  <div className="flex items-center justify-between border-b border-border pb-3">
-                    <div>
-                      <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
-                        <Send className="w-4 h-4 text-success" /> Communication & Actions Hub
-                      </h3>
-                      <p className="text-xs text-muted-foreground font-medium mt-0.5">
-                        Direct 1-click WhatsApp messaging and call action launcher
-                      </p>
-                    </div>
-
-                    <a
-                      href={`https://wa.me/${(lead.phone || "").replace(/[^0-9]/g, "")}?text=${encodeURIComponent(
-                        `Hello ${lead.fullName || ""}, thank you for contacting ${currentBrand.label}!`
-                      )}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="px-3.5 py-2 text-sm font-semibold bg-primary hover:bg-primary text-white rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <Send className="w-3.5 h-3.5" /> Launch WhatsApp Direct
-                    </a>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 [&>*]:min-w-0 gap-3 text-sm">
-                    <a
-                      href={`tel:${lead.phone}`}
-                      className="p-3 bg-muted hover:bg-muted border border-border rounded-xl transition-all font-semibold text-foreground flex items-center gap-2"
-                    >
-                      <Phone className="w-4 h-4 text-info" /> Call {lead.phone}
-                    </a>
-                    <a
-                      href={`mailto:${lead.email}`}
-                      className="p-3 bg-muted hover:bg-muted border border-border rounded-xl transition-all font-semibold text-foreground flex items-center gap-2"
-                    >
-                      <Mail className="w-4 h-4 text-foreground" /> Email {lead.email || "Lead"}
+                  <h3 className="text-sm font-semibold text-foreground">Contact this lead</h3>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 [&>*]:min-w-0 gap-3 text-sm">
+                    <button type="button" onClick={() => openChat("WHATSAPP")} className="min-h-11 px-3 bg-primary hover:bg-primary-hover rounded-xl transition-colors font-semibold text-primary-foreground flex items-center justify-center gap-2 cursor-pointer">
+                      <MessageSquare className="w-4 h-4" /> WhatsApp
+                    </button>
+                    <button type="button" onClick={() => openChat("EMAIL")} className="min-h-11 px-3 bg-card hover:bg-muted border border-input rounded-xl transition-colors font-semibold text-foreground flex items-center justify-center gap-2 cursor-pointer">
+                      <Mail className="w-4 h-4" /> Email
+                    </button>
+                    <a href={`tel:${lead.phone}`} className="min-h-11 px-3 bg-card hover:bg-muted border border-input rounded-xl transition-colors font-semibold text-foreground flex items-center justify-center gap-2">
+                      <Phone className="w-4 h-4" /> Call
                     </a>
                   </div>
                 </div>
@@ -913,37 +894,9 @@ export function LeadWorkspaceDrawer({
             </div>
           )}
 
-          {activeTab === "chat" && (
-            <div className="bg-card p-5 rounded-2xl border border-border space-y-4">
-              <div className="flex items-center justify-between border-b pb-3">
-                <div>
-                  <h3 className="text-sm font-semibold text-foreground">WhatsApp Messaging Console</h3>
-                  <p className="text-xs text-muted-foreground">Connected to Meta Cloud API (+91 7304056607)</p>
-                </div>
-                <a
-                  href={`https://wa.me/${(lead.phone || "").replace(/[^0-9]/g, "")}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="px-3 py-1.5 text-sm font-semibold bg-primary text-white rounded-xl hover:bg-primary transition-all flex items-center gap-1"
-                >
-                  <Send className="w-3.5 h-3.5" /> Launch WhatsApp App
-                </a>
-              </div>
-
-              <div className="p-4 rounded-xl bg-muted text-sm text-muted-foreground space-y-2 border border-border">
-                <p className="font-semibold text-foreground">Quick Template Messages:</p>
-                <div className="flex flex-wrap gap-2">
-                  <button className="px-3 py-1.5 bg-card border border-input rounded-lg font-medium hover:border-success cursor-pointer">
-                    Welcome Ping
-                  </button>
-                  <button className="px-3 py-1.5 bg-card border border-input rounded-lg font-medium hover:border-success cursor-pointer">
-                    Schedule Discovery Call
-                  </button>
-                  <button className="px-3 py-1.5 bg-card border border-input rounded-lg font-medium hover:border-success cursor-pointer">
-                    Send Proposal PDF
-                  </button>
-                </div>
-              </div>
+          {activeTab === "chat" && lead._id && (
+            <div className="h-full min-h-[480px] overflow-hidden rounded-xl border border-border bg-card">
+              <ConversationPanel key={chatChannel} source={{ leadId: lead._id.toString() }} startWith={chatChannel} showLeadLink={false} />
             </div>
           )}
 

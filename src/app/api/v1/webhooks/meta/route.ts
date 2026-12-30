@@ -10,7 +10,6 @@ import {
   generateLeadCustomId,
 } from "@/lib/lead-utils";
 import { parseMetaLeadPayload } from "@/lib/lead-field-normalizer";
-import { sendAutoWelcomeWhatsApp } from "@/lib/whatsapp";
 import { verifyMetaSignature } from "@/lib/meta-signature";
 
 /**
@@ -22,12 +21,9 @@ export async function GET(req: Request) {
   const token = searchParams.get("hub.verify_token");
   const challenge = searchParams.get("hub.challenge");
 
-  const allowedTokens = [
-    process.env.META_VERIFY_TOKEN,
-    process.env.WHATSAPP_VERIFY_TOKEN,
-  ].filter(Boolean);
+  const expected = process.env.META_VERIFY_TOKEN;
 
-  if (mode === "subscribe" && token && allowedTokens.includes(token)) {
+  if (mode === "subscribe" && expected && token === expected) {
     console.log("Meta Lead Ads Webhook verified successfully!");
     return new Response(challenge || "OK", { status: 200 });
   }
@@ -258,15 +254,6 @@ export async function POST(req: Request) {
       content: `Instant Meta Lead Ad Ingestion for brand [${business.toUpperCase()}] from campaign "${campaignName}" (Form ID: ${formId})`,
       status: "DELIVERED",
     });
-
-    // Industry Feature: Trigger Automated WhatsApp Welcome Template
-    sendAutoWelcomeWhatsApp({
-      leadId: newLead._id.toString(),
-      fullName,
-      phone,
-      business,
-      service: normalized.interestLabel,
-    }).catch((waErr) => console.warn("WhatsApp Auto-Welcome Notice:", waErr.message));
 
     console.log(`Meta Lead Ad ingested for ${business.toUpperCase()}: ${fullName} (${leadCustomId})`);
 

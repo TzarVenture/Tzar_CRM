@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import dbConnect from "@/lib/db";
 import Lead from "@/models/Lead";
-import Message from "@/models/Message";
 import { auth } from "@/lib/auth";
+import { forgetLeads } from "@/lib/messaging/store";
 
 export async function DELETE(req: Request) {
   try {
@@ -31,10 +31,7 @@ export async function DELETE(req: Request) {
       _id: { $in: leadIds },
     });
 
-    // Delete associated messages / notes
-    await Message.deleteMany({
-      leadId: { $in: leadIds },
-    });
+    await forgetLeads(leadIds);
 
     return NextResponse.json({
       status: "success",
