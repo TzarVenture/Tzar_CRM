@@ -2,7 +2,7 @@ import { timingSafeEqual } from "crypto";
 import { NextResponse } from "next/server";
 import Message from "@/models/Message";
 import { applyStatus } from "@/lib/messaging/receive";
-import { addOptOut, messagingDb } from "@/lib/messaging/store";
+import { addOptOut, DEAD_ADDRESS_REASON, messagingDb } from "@/lib/messaging/store";
 
 interface BrevoEvent {
   event?: string;
@@ -53,7 +53,7 @@ export async function POST(req: Request) {
 
       if (event === "unsubscribed" || event === "spam" || event === "hard_bounce") {
         const message = await Message.findOne({ ...match, channel: "EMAIL" } as object).select("to").lean();
-        const why: Record<string, string> = { unsubscribed: "Unsubscribed", spam: "Marked our email as spam", hard_bounce: "Address does not work" };
+        const why: Record<string, string> = { unsubscribed: "Unsubscribed", spam: "Marked our email as spam", hard_bounce: DEAD_ADDRESS_REASON };
         if (message?.to) await addOptOut("EMAIL", message.to, why[event]);
       }
     }

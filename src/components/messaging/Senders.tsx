@@ -139,8 +139,8 @@ export function Senders() {
 
       <section className="space-y-3 rounded-xl border border-border bg-card p-4 shadow-xs sm:p-5">
         <div>
-          <h2 className="text-base font-semibold text-foreground">People who asked not to be messaged</h2>
-          <p className="mt-0.5 text-sm text-muted-foreground">They are left out for all four brands. To allow someone again, open their conversation in the inbox.</p>
+          <h2 className="text-base font-semibold text-foreground">People who are not messaged</h2>
+          <p className="mt-0.5 text-sm text-muted-foreground">They asked us to stop, or their email address does not work. They are left out for all four brands. If someone asks to hear from us again, open their conversation in the inbox.</p>
         </div>
         {optOuts.error && <Notice tone="error">{optOuts.error}</Notice>}
         {optOuts.data?.total === 0 && <p className="text-sm text-muted-foreground">Nobody so far.</p>}

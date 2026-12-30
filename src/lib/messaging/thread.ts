@@ -1,6 +1,7 @@
 import "server-only";
 import Message from "@/models/Message";
 import type { IConversation } from "@/models/Conversation";
+import { retryProblem } from "./retry";
 import type { ThreadMessage } from "./types";
 
 /** The latest messages of a conversation, oldest first. Old WhatsApp records from before the rebuild are included. */
@@ -8,6 +9,9 @@ export async function readThread(conversations: Pick<IConversation, "_id">[], le
   const or: Record<string, unknown>[] = [{ conversationId: { $in: conversations.map((c) => c._id) } }];
   if (leadId) or.push({ leadId, channel: "WHATSAPP", conversationId: { $exists: false } });
   const rows = await Message.find({ $or: or, status: { $ne: "CANCELLED" } } as object).sort({ createdAt: -1 }).limit(200).lean();
+  const problems = new Map(
+    await Promise.all(rows.filter((m) => m.status === "FAILED").map(async (m) => [String(m._id), await retryProblem(m)] as const))
+  );
   return rows.reverse().map((m) => ({
     id: String(m._id),
     channel: m.channel === "EMAIL" ? "EMAIL" : "WHATSAPP",
@@ -16,6 +20,7 @@ export async function readThread(conversations: Pick<IConversation, "_id">[], le
     subject: m.subject,
     status: m.status,
     errorReason: m.errorReason,
+    retryProblem: problems.get(String(m._id)),
     sender: m.senderInfo?.name ?? "",
     at: (m.status === "QUEUED" && m.dueAt ? m.dueAt : (m.sentAt ?? m.createdAt)).toISOString(),
     scheduled: m.status === "QUEUED" && Boolean(m.dueAt && m.dueAt.getTime() > Date.now()),

@@ -6,7 +6,7 @@ import MessagingAccount from "@/models/MessagingAccount";
 import type { ILead } from "@/models/Lead";
 import { formatPhone } from "./phone";
 import { WINDOW_MS, windowOpen } from "./status";
-import { contactKeyFor, isOptedOut, type Channel } from "./store";
+import { contactKeyFor, whyNotMessaged, type Channel } from "./store";
 import { readThread } from "./thread";
 import type { ChannelState, ThreadView } from "./types";
 
@@ -24,23 +24,25 @@ export async function buildThreadView(input: { lead?: ILead | null; conversation
       channels.push({ channel, optedOut: false, unavailable: fromLead && !fromLead.ok ? fromLead.reason : "No contact details" });
       continue;
     }
-    const [account, conversation, optedOut] = await Promise.all([
+    const [account, conversation, stopped] = await Promise.all([
       MessagingAccount.findOne({ channel, business } as object).lean(),
       Conversation.findOne({ channel, business, contactKey: key } as object),
-      isOptedOut(channel, key),
+      whyNotMessaged(channel, key),
     ]);
     if (conversation) conversations.push(conversation);
     channels.push({
       channel,
       address: channel === "EMAIL" ? key : key.startsWith("uid:") ? "Phone number hidden by WhatsApp" : formatPhone(key),
-      optedOut,
+      optedOut: stopped === "asked",
       unavailable: !account?.isActive
         ? channel === "WHATSAPP"
           ? "No WhatsApp number is connected for this brand yet"
           : "No email address is connected for this brand yet"
         : account.blockedReason
           ? `Sending is stopped: ${account.blockedReason}`
-          : undefined,
+          : stopped === "dead-address"
+            ? `Mail to ${key} came back because the address does not work. Correct it on the lead`
+            : undefined,
       windowEndsAt:
         channel === "WHATSAPP" && windowOpen(conversation?.lastInboundAt)
           ? new Date(conversation!.lastInboundAt!.getTime() + WINDOW_MS).toISOString()

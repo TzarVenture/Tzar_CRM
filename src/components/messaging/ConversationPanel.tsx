@@ -243,6 +243,7 @@ function Bubble({ message: m, onCancel, onRetry }: { message: ThreadMessage; onC
           </button>
         )}
         {m.errorReason && (m.status === "FAILED" || m.status === "UNCONFIRMED") && <p className="text-destructive">{m.errorReason}.</p>}
+        {m.retryProblem && <p className="text-muted-foreground">{m.retryProblem}.</p>}
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
           <ChannelIcon channel={m.channel} size={14} />
           <time dateTime={m.at} title={new Date(m.at).toLocaleString()}>
@@ -251,7 +252,7 @@ function Bubble({ message: m, onCancel, onRetry }: { message: ThreadMessage; onC
           {mine && <StatusMark status={m.status} scheduled={m.scheduled} />}
           {mine && m.sender && <span>{m.sender}</span>}
           {m.origin && <Badge variant="secondary">{m.origin === "bulk" ? "Bulk message" : "Follow-up"}</Badge>}
-          {m.status === "FAILED" && mine && (
+          {m.status === "FAILED" && mine && !m.retryProblem && (
             <button type="button" onClick={onRetry} className="inline-flex min-h-8 cursor-pointer items-center gap-1 font-medium text-foreground underline underline-offset-4">
               <ArrowsClockwise size={14} /> Send again
             </button>

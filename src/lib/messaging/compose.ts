@@ -10,7 +10,7 @@ import MessagingUpload from "@/models/MessagingUpload";
 import WhatsAppTemplate from "@/models/WhatsAppTemplate";
 import { fillText, unknownFields, type LeadLike } from "./personalise";
 import { buildTemplate, parseTemplate } from "./template";
-import { contactKeyFor, isDuplicate, isOptedOut, openConversation, previewOf, stopFollowUps, type Channel } from "./store";
+import { contactKeyFor, isDuplicate, openConversation, previewOf, stopFollowUps, whyNotMessaged, type Channel } from "./store";
 import { followUpTime } from "./timing";
 
 /** A problem the person at the keyboard can fix. Shown to them as it is. */
@@ -130,9 +130,10 @@ export async function queueToContact(
   draft: Draft,
   opts: { requestId: string; dueAt?: Date; sender: Sender }
 ) {
-  if (account.channel === "WHATSAPP" && (await isOptedOut("WHATSAPP", contact.key))) {
-    throw new ComposeError("This person asked not to be messaged");
-  }
+  const stopped = await whyNotMessaged(account.channel, contact.key);
+  if (stopped === "dead-address") throw new ComposeError("This email address does not work. Correct it on the lead first");
+  // Someone who left the mailing list can still get a personal answer by email
+  if (stopped && account.channel === "WHATSAPP") throw new ComposeError("This person asked not to be messaged");
   const render = await prepareDraft(account, draft, opts.dueAt);
   const rendered = render(contact.lead ?? { fullName: contact.name, business: account.business });
   const conversation = await openConversation({
@@ -183,7 +184,8 @@ export async function startFollowUp(plan: IFollowUpPlan, lead: ILead, sender: Se
   const account = await accountFor(plan.channel, plan.business);
   const contact = contactKeyFor(plan.channel, lead);
   if (!contact.ok) throw new ComposeError(contact.reason);
-  if (await isOptedOut(plan.channel, contact.key)) throw new ComposeError("This person asked not to be messaged");
+  const stopped = await whyNotMessaged(plan.channel, contact.key);
+  if (stopped) throw new ComposeError(stopped === "dead-address" ? "This email address does not work. Correct it on the lead first" : "This person asked not to be messaged");
 
   // Fill in every step first: if one cannot be built, nothing is queued
   const start = new Date();

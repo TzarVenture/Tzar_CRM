@@ -9,6 +9,8 @@ export interface ThreadMessage {
   subject?: string;
   status: MessageStatus;
   errorReason?: string;
+  /** Set when a failed message cannot simply be sent again. */
+  retryProblem?: string;
   sender: string;
   at: string;
   scheduled: boolean;

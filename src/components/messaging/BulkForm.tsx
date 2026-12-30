@@ -224,7 +224,7 @@ function Form({ senders }: { senders: SenderView[] }) {
                       {" "}Left out: {[
                         left.invalid && `${left.invalid} without a usable ${channel === "EMAIL" ? "email" : "phone number"}`,
                         left.duplicate && `${left.duplicate} repeated`,
-                        left.optedOut && `${left.optedOut} who asked not to be messaged`,
+                        left.optedOut && `${left.optedOut} who opted out or whose address does not work`,
                       ].filter(Boolean).join(", ")}.
                     </span>
                   )}

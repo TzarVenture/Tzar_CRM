@@ -76,9 +76,18 @@ export async function isOptedOut(channel: Channel, contactKey: string): Promise<
   return Boolean(await OptOut.exists({ channel, contactKey }));
 }
 
+/** Saved as the reason when mail to an address came back for good. Nobody asked for anything in that case. */
+export const DEAD_ADDRESS_REASON = "Address does not work";
+
+export async function whyNotMessaged(channel: Channel, contactKey: string): Promise<"asked" | "dead-address" | null> {
+  const row = await OptOut.findOne({ channel, contactKey }).select("reason").lean();
+  if (!row) return null;
+  return row.reason === DEAD_ADDRESS_REASON ? "dead-address" : "asked";
+}
+
 export async function addOptOut(channel: Channel, contactKey: string, reason: string): Promise<void> {
   await OptOut.updateOne({ channel, contactKey }, { $setOnInsert: { reason } }, { upsert: true });
-  await stopFollowUps({ channel, contactKey }, "Asked not to be messaged");
+  await stopFollowUps({ channel, contactKey }, reason === DEAD_ADDRESS_REASON ? reason : "Asked not to be messaged");
 }
 
 /** Ends follow-up plans and cancels the messages still waiting. */

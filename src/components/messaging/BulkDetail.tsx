@@ -77,7 +77,7 @@ export function BulkDetail({ id }: { id: string }) {
         <p className="whitespace-pre-wrap break-words text-foreground">{c.preview}</p>
         <p className="mt-3 border-t border-border pt-3 text-muted-foreground">
           {c.replied} {c.replied === 1 ? "person" : "people"} replied within 3 days.
-          {s && s.invalid + s.duplicate + s.optedOut > 0 && ` Left out: ${[s.invalid && `${s.invalid} without usable details`, s.duplicate && `${s.duplicate} repeated`, s.optedOut && `${s.optedOut} who asked not to be messaged`].filter(Boolean).join(", ")}.`}
+          {s && s.invalid + s.duplicate + s.optedOut > 0 && ` Left out: ${[s.invalid && `${s.invalid} without usable details`, s.duplicate && `${s.duplicate} repeated`, s.optedOut && `${s.optedOut} who opted out or whose address does not work`].filter(Boolean).join(", ")}.`}
           {c.counts.unconfirmed > 0 && ` ${c.counts.unconfirmed} could not be confirmed, so they were not sent again.`}
         </p>
       </div>
