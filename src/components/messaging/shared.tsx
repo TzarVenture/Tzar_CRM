@@ -88,42 +88,62 @@ export function Notice({ tone = "info", children, action }: { tone?: "info" | "w
   );
 }
 
-/** Loads something, and reloads it on a timer while the tab is in view. Old answers never replace newer ones. */
-export function useLoad<T>(load: (signal: AbortSignal) => Promise<T>, everyMs = 0) {
-  const [data, setData] = React.useState<T>();
-  const [error, setError] = React.useState<string>();
-  const [loading, setLoading] = React.useState(true);
-  const controller = React.useRef<AbortController | null>(null);
+/** The last answer for each thing opened, so going back to it shows straight away while a fresh copy loads. */
+const remembered = new Map<string, unknown>();
+const REMEMBER = 60;
+const STUCK_MS = 30_000;
+
+function remember(key: string, value: unknown) {
+  remembered.delete(key);
+  remembered.set(key, value);
+  if (remembered.size > REMEMBER) remembered.delete(remembered.keys().next().value!);
+}
+
+/**
+ * Loads something, and reloads it on a timer while the tab is in view. The answer belongs to the `load` it came
+ * from, so changing a filter never shows the previous filter's answer. Give a `key` to remember it between visits.
+ */
+export function useLoad<T>(load: (signal: AbortSignal) => Promise<T>, everyMs = 0, key?: string) {
+  const [state, setState] = React.useState<{ from: unknown; data?: T; error?: string }>();
+  const running = React.useRef<{ controller: AbortController; since: number } | null>(null);
 
   const reload = React.useCallback(async () => {
-    controller.current?.abort();
-    const mine = new AbortController();
-    controller.current = mine;
+    running.current?.controller.abort();
+    const controller = new AbortController();
+    const mine = { controller, since: Date.now() };
+    running.current = mine;
     try {
-      const result = await load(mine.signal);
-      if (mine.signal.aborted) return;
-      setData(result);
-      setError(undefined);
+      const data = await load(controller.signal);
+      if (controller.signal.aborted) return;
+      if (key) remember(key, data);
+      setState({ from: load, data });
     } catch (err) {
-      if (mine.signal.aborted) return;
-      setError(err instanceof Error ? err.message : "Something went wrong. Try again");
+      if (controller.signal.aborted) return;
+      const error = err instanceof Error ? err.message : "Something went wrong. Try again";
+      setState((s) => ({ from: load, data: s?.from === load ? s.data : undefined, error }));
+    } finally {
+      if (running.current === mine) running.current = null;
     }
-    setLoading(false);
-  }, [load]);
+  }, [load, key]);
 
   React.useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setLoading(true);
     void reload();
-    const tick = () => document.visibilityState === "visible" && void reload();
+    const tick = () => {
+      if (document.visibilityState !== "visible") return;
+      // A slow answer is still on its way. Asking again would throw it away, and it might never arrive
+      if (running.current && Date.now() - running.current.since < STUCK_MS) return;
+      void reload();
+    };
     const timer = everyMs ? setInterval(tick, everyMs) : undefined;
     if (everyMs) document.addEventListener("visibilitychange", tick);
     return () => {
-      controller.current?.abort();
+      running.current?.controller.abort();
       clearInterval(timer);
       document.removeEventListener("visibilitychange", tick);
     };
   }, [reload, everyMs]);
 
-  return { data, error, loading, reload, setData };
+  const current = state?.from === load ? state : undefined;
+  const data = current?.data ?? (key ? (remembered.get(key) as T | undefined) : undefined);
+  return { data, error: current?.error, loading: !current, reload };
 }

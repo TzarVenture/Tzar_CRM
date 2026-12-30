@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { MagnifyingGlass } from "@phosphor-icons/react";
 import type { ConversationRow } from "@/lib/messaging/types";
 import { Button } from "@/components/ui/button";
@@ -27,7 +27,6 @@ const FILTERS = [
 ];
 
 export function Inbox({ brands }: { brands: string[] }) {
-  const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
   const openId = params.get("c");
@@ -51,7 +50,7 @@ export function Inbox({ brands }: { brands: string[] }) {
     return q.toString();
   }, [filter, brand, search]);
   const load = React.useCallback((signal: AbortSignal) => api<Page>("GET", `/conversations?${query}`, undefined, signal), [query]);
-  const { data, error, loading, reload } = useLoad(load, 10_000);
+  const { data, error, loading, reload } = useLoad(load, 10_000, `conversations?${query}`);
 
   const extra = older?.key === query ? older : undefined;
   const rows = React.useMemo(() => {
@@ -74,7 +73,8 @@ export function Inbox({ brands }: { brands: string[] }) {
     }
   };
 
-  const open = (id?: string) => router.push(id ? `${pathname}?c=${id}` : pathname, { scroll: false });
+  // Changes the address without asking the server to build the page again
+  const open = (id?: string) => window.history.pushState(null, "", id ? `${pathname}?c=${id}` : pathname);
   const onChanged = React.useCallback(() => void reload(), [reload]);
   const filtering = Boolean(filter || brand || search);
 

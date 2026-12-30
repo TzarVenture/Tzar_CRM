@@ -45,13 +45,10 @@ export async function GET(
     }
 
     // Notes only. Conversations have their own permission and come from /api/v1/messaging
-    const messages = await Message.find({ leadId: lead._id, channel: "SYSTEM_NOTE" })
-      .sort({ createdAt: 1 })
-      .populate("senderId", "name email avatarUrl");
-
-    const files = await FileAsset.find({ relatedLeadId: lead._id })
-      .sort({ createdAt: -1 })
-      .populate("uploadedBy", "name email");
+    const [messages, files] = await Promise.all([
+      Message.find({ leadId: lead._id, channel: "SYSTEM_NOTE" }).sort({ createdAt: 1 }).populate("senderId", "name email avatarUrl").lean(),
+      FileAsset.find({ relatedLeadId: lead._id }).sort({ createdAt: -1 }).populate("uploadedBy", "name email").lean(),
+    ]);
 
     return NextResponse.json({ lead, messages, files }, { status: 200 });
   } catch (error) {

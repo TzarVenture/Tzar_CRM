@@ -1,4 +1,4 @@
-import { auth } from "@/lib/auth";
+import { getSession } from "@/lib/session";
 import { can, type PermissionKey } from "@/lib/permissions";
 import { AccessDenied } from "@/components/ui/page-header";
 
@@ -8,7 +8,7 @@ import { AccessDenied } from "@/components/ui/page-header";
  *   const denied = await denyUnlessAllowed("clients"); if (denied) return denied;
  */
 export async function denyUnlessAllowed(permission: PermissionKey) {
-  const session = await auth();
+  const session = await getSession();
   const allowed = session && can({ role: session.user.role, permissions: session.user.permissions }, permission);
   if (allowed) return null;
   return <AccessDenied message="You don't have permission to open this page. Ask the owner to grant access." />;

@@ -35,7 +35,7 @@ export function ConversationPanel({
 }) {
   const path = source.conversationId ? `/conversations/${source.conversationId}` : `/leads/${source.leadId}`;
   const load = React.useCallback((signal: AbortSignal) => api<ThreadView>("GET", path, undefined, signal), [path]);
-  const { data: view, error, reload } = useLoad(load, 5000);
+  const { data: view, error, reload } = useLoad(load, 5000, path);
   const { notify } = useToast();
   const [confirmStop, setConfirmStop] = React.useState(false);
   const [followUpOpen, setFollowUpOpen] = React.useState(false);

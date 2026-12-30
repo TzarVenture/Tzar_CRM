@@ -1332,6 +1332,7 @@ export function SmartLeadGrid({ initialPage }: SmartLeadGridProps) {
         onClose={() => setSelectedLeadForDrawer(null)}
         onUpdateLead={(updated) => {
           if (!selectedLeadForDrawer?._id) return;
+          setSelectedLeadForDrawer((cur) => (cur ? { ...cur, ...updated } : cur));
           setLeads((prev) =>
             prev.map((l) =>
               l._id === selectedLeadForDrawer._id ? { ...l, ...updated } : l
@@ -1366,7 +1367,7 @@ export function SmartLeadGrid({ initialPage }: SmartLeadGridProps) {
 
       {/* ─── CSV LEAD IMPORT MODAL ────────────────────────────────────── */}
       {isCsvModalOpen && (
-        <div className="fixed inset-0 z-50 bg-foreground/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-foreground/50 flex items-center justify-center p-4">
           <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Import leads" tabIndex={-1} className="bg-card rounded-3xl p-6 max-w-md w-full border border-input shadow-2xl space-y-5 animate-fade-in">
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <div className="flex items-center gap-2">

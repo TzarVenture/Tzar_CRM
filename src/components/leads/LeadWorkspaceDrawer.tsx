@@ -287,7 +287,7 @@ export function LeadWorkspaceDrawer({
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-hidden bg-foreground/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-6 animate-fade-in">
+    <div className="fixed inset-0 z-50 overflow-hidden bg-foreground/50 flex items-center justify-center p-2 sm:p-6 animate-fade-in">
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Lead details" tabIndex={-1}
         className="w-full max-w-6xl bg-card h-[94vh] rounded-3xl shadow-2xl flex flex-col border border-input overflow-hidden"
         onClick={(e) => e.stopPropagation()}

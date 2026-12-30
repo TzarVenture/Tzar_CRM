@@ -136,7 +136,7 @@ export default function Header() {
   return (
     <>
       <header
-        className="fixed top-0 right-0 z-30 flex items-center justify-between gap-3 px-3 sm:px-6 bg-card backdrop-blur border-b border-border transition-[left] duration-200"
+        className="fixed top-0 right-0 z-30 flex items-center justify-between gap-3 px-3 sm:px-6 bg-card border-b border-border transition-[left] duration-200"
         style={{ left: "var(--sidebar-width)", height: "64px" }}
       >
         <div className="flex items-center gap-2 min-w-0">
@@ -200,7 +200,7 @@ export default function Header() {
 
       {isSearchOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-24 p-4 bg-foreground/50 backdrop-blur-xs animate-fade-in"
+          className="fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-24 p-4 bg-foreground/50 animate-fade-in"
           onMouseDown={(e) => e.target === e.currentTarget && setIsSearchOpen(false)}
         >
           <div role="dialog" aria-modal="true" aria-label="Search leads" className="w-full max-w-2xl bg-card rounded-xl border border-border shadow-2xl overflow-hidden flex flex-col max-h-[80vh]">

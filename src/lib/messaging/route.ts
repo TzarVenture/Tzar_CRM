@@ -2,6 +2,7 @@ import "server-only";
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { auth } from "@/lib/auth";
+import dbConnect from "@/lib/db";
 import { can, type PermissionKey } from "@/lib/permissions";
 import { ComposeError } from "./compose";
 import { GraphError, NoAnswerError } from "./graph";
@@ -44,7 +45,8 @@ export function messagingRoute<P extends Params = Params>(
       brands: role === "SUPER_ADMIN" || role === "ADMIN" ? ALL_BRANDS : given,
     };
     try {
-      await messagingDb();
+      // Reading does not depend on the unique indexes, so only changes wait for them
+      await (req.method === "GET" ? dbConnect() : messagingDb());
       return await handler(req, person, await ctx.params);
     } catch (err) {
       if (err instanceof ComposeError) return problem(err.message);

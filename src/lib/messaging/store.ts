@@ -63,13 +63,20 @@ export async function openConversation(input: {
       },
       { upsert: true, returnDocument: "after" }
     );
+  let conversation: IConversation;
   try {
-    return (await run()) as IConversation;
+    conversation = (await run()) as IConversation;
   } catch (err) {
     // Two requests created it at the same moment: the second one simply reads it
-    if (isDuplicate(err)) return (await run()) as IConversation;
-    throw err;
+    if (!isDuplicate(err)) throw err;
+    conversation = (await run()) as IConversation;
   }
+  // They wrote before they were a lead, or their lead was deleted and added again
+  if (leadId && !conversation.leadId) {
+    const linked = await Conversation.findOneAndUpdate({ _id: conversation._id, leadId: { $exists: false } }, { $set: { leadId } } as object, { returnDocument: "after" });
+    if (linked) conversation = linked;
+  }
+  return conversation;
 }
 
 export async function isOptedOut(channel: Channel, contactKey: string): Promise<boolean> {

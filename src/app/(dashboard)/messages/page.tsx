@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { auth } from "@/lib/auth";
+import { getSession } from "@/lib/session";
 import { denyUnlessAllowed } from "@/lib/page-access";
 import { Inbox } from "@/components/messaging/Inbox";
 
@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Inbox" };
 export default async function InboxPage() {
   const denied = await denyUnlessAllowed("messages.inbox");
   if (denied) return denied;
-  const session = await auth();
+  const session = await getSession();
   const role = session?.user.role;
   const all = ["tzar", "adshalaa", "crownleaf", "titepo"];
   const given = (session?.user as { allowedBusinesses?: string[] } | undefined)?.allowedBusinesses ?? all;

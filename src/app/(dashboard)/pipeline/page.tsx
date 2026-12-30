@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { denyUnlessAllowed } from "@/lib/page-access";
 import dbConnect from "@/lib/db";
 import { SmartLeadGrid } from "@/components/leads/SmartLeadGrid";
-import { auth } from "@/lib/auth";
+import { getSession } from "@/lib/session";
 import { parseLeadListParams, queryLeads } from "@/lib/leads-query";
 
 export const metadata: Metadata = {
@@ -14,7 +14,7 @@ export const revalidate = 0; // Always fresh
 export default async function PipelinePage() {
   const denied = await denyUnlessAllowed("leads.pipeline");
   if (denied) return denied;
-  const session = await auth();
+  const session = await getSession();
   await dbConnect();
 
   const userRole = session?.user?.role;

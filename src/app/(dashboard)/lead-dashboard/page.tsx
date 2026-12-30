@@ -4,7 +4,7 @@ import dbConnect from "@/lib/db";
 import Lead, { BusinessSlug } from "@/models/Lead";
 import Client from "@/models/Client";
 import User from "@/models/User";
-import { auth } from "@/lib/auth";
+import { getSession } from "@/lib/session";
 import { AdminDashboardView } from "@/components/dashboard/AdminDashboardView";
 import { format, subMonths, startOfMonth, endOfMonth } from "date-fns";
 
@@ -16,7 +16,7 @@ export default async function DashboardPage() {
   const denied = await denyUnlessAllowed("leads.dashboard");
   if (denied) return denied;
   await dbConnect();
-  const session = await auth();
+  const session = await getSession();
 
   const userRole = session?.user?.role || "SUPER_ADMIN";
   const userName = session?.user?.name || "Rahul Rastogi";

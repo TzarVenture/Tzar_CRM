@@ -345,7 +345,7 @@ export default function Sidebar() {
       {/* ─── Mobile drawer ──────────────────────────────────────────────── */}
       {isMobileMenuOpen && (
         <div className="md:hidden fixed inset-0 z-50 flex animate-fade-in">
-          <div onClick={closeMobileMenu} className="fixed inset-0 bg-foreground/50 backdrop-blur-xs cursor-pointer" />
+          <div onClick={closeMobileMenu} className="fixed inset-0 bg-foreground/50 cursor-pointer" />
           <aside
             role="dialog"
             aria-modal="true"

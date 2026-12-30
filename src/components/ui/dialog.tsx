@@ -21,7 +21,7 @@ export function DialogContent({
 }: React.ComponentProps<typeof DialogPrimitive.Content> & { scrollable?: boolean }) {
   return (
     <DialogPrimitive.Portal>
-      <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-foreground/50 backdrop-blur-xs animate-fade-in" />
+      <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-foreground/50 animate-fade-in" />
       <DialogPrimitive.Content
         className={cn(
           "fixed left-1/2 top-1/2 z-50 w-[calc(100%-1.5rem)] max-w-lg max-h-[92vh] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-card shadow-2xl outline-none",
