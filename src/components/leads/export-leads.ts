@@ -28,7 +28,7 @@ export async function exportLeads(what: { ids: string[] } | { filters: URLSearch
     const safe = /^[=@\t\r]|^[+-](?![\d\s().-]+$)/.test(s) ? `'${s}` : s;
     return `"${safe.replace(/"/g, '""')}"`;
   };
-  const time = (d?: Date) => (d ? new Date(d).toLocaleString("en-GB") : "");
+  const time = (d?: Date) => (d ? new Date(d).toLocaleString("en-GB", { timeZone: "Asia/Kolkata" }) : "");
   const columns: [string, (l: LeadRow) => unknown][] = [
     ["Lead ID", (l) => l.leadCustomId],
     ["Brand", (l) => l.business?.toUpperCase()],

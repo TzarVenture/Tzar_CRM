@@ -18,7 +18,8 @@ export function sourceLabel(source?: string): string {
   return (text.charAt(0).toUpperCase() + text.slice(1)).replace("Whatsapp", "WhatsApp");
 }
 
-const when = (d: Date | string | undefined, options: Intl.DateTimeFormatOptions) => (d ? new Date(d).toLocaleString("en-GB", options) : "");
+/** Always India time. The server runs on UTC, so without this it writes a different time from the browser. */
+const when = (d: Date | string | undefined, options: Intl.DateTimeFormatOptions) => (d ? new Date(d).toLocaleString("en-GB", { ...options, timeZone: "Asia/Kolkata" }) : "");
 export const dateTime = (d?: Date | string) => when(d, { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true });
 export const shortDate = (d?: Date | string) => when(d, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true });
 

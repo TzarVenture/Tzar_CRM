@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answersOf, replyOverdue, sourceLabel } from "./lead-view";
+import { answersOf, dateTime, replyOverdue, shortDate, sourceLabel } from "./lead-view";
 
 describe("what a lead told us", () => {
   it("shows nothing that was not answered", () => {
@@ -19,6 +19,11 @@ describe("what a lead told us", () => {
     expect(replyOverdue({ stageId: "new-lead", slaDeadline })).toBe(true);
     expect(replyOverdue({ stageId: "contacted", slaDeadline })).toBe(false);
     expect(replyOverdue({ stageId: "new-lead" })).toBe(false);
+  });
+
+  it("writes India time wherever the code runs", () => {
+    expect(shortDate("2026-12-30T20:00:00Z")).toBe("31 Dec, 1:30 am");
+    expect(dateTime("2026-12-30T20:00:00Z")).toBe("31 Dec 2026, 1:30 am");
   });
 
   it("names the source in plain words", () => {
