@@ -62,10 +62,12 @@ export function Inbox({ brands, channel }: { brands: string[]; channel: "WHATSAP
   const { data, error, reload } = useLoad(load, openId ? 10_000 : 5_000, `conversations?${query}`);
 
   const extra = older?.key === query ? older : undefined;
+  /** Deleted chats, by the time of their newest message. A newer message brings the chat back */
+  const [gone, setGone] = React.useState<Record<string, string>>({});
   const rows = React.useMemo(() => {
     const seen = new Set<string>();
-    return [...(data?.conversations ?? []), ...(extra?.rows ?? [])].filter((r) => !seen.has(r.id) && seen.add(r.id));
-  }, [data, extra]);
+    return [...(data?.conversations ?? []), ...(extra?.rows ?? [])].filter((r) => gone[r.id] !== String(r.at) && !seen.has(r.id) && seen.add(r.id));
+  }, [data, extra, gone]);
   const more = extra ? extra.more : data?.more;
 
   const loadOlder = async () => {
@@ -85,9 +87,12 @@ export function Inbox({ brands, channel }: { brands: string[]; channel: "WHATSAP
   // Changes the address without asking the server to build the page again
   const open = (id?: string) => window.history.pushState(null, "", id ? `${pathname}?c=${id}` : pathname);
   const onChanged = React.useCallback(() => void reload(), [reload]);
-  const onDeleted = () => {
-    // Rows loaded by "Show older" do not refresh by themselves
-    setOlder(undefined);
+  const onDeleted = (work: Promise<boolean>) => {
+    const row = rows.find((r) => r.id === openId);
+    if (row) {
+      setGone((g) => ({ ...g, [row.id]: String(row.at) }));
+      void work.then((ok) => !ok && setGone((g) => Object.fromEntries(Object.entries(g).filter(([id]) => id !== row.id))));
+    }
     open();
   };
   const filtering = Boolean(filter || brand || search);

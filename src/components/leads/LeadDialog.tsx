@@ -6,7 +6,7 @@ import { LeadDetails, type LeadTab } from "./LeadDetails";
 import type { LeadRow } from "./lead-view";
 
 /** Opens a lead on top of the pipeline, so the list keeps its place, page and filters. */
-export function LeadDialog({ lead, startOn, onClose, onChanged, onDeleted }: { lead: LeadRow; startOn?: LeadTab; onClose: () => void; onChanged: (lead: LeadRow) => void; onDeleted: () => void }) {
+export function LeadDialog({ lead, startOn, onClose, onChanged, onDeleted }: { lead: LeadRow; startOn?: LeadTab; onClose: () => void; onChanged: (lead: LeadRow) => void; onDeleted: (work: Promise<boolean>) => void }) {
   // Clicking beside the popup or pressing Esc must not throw away half-made changes
   const editing = React.useRef(false);
   const keepOpen = (e: Event) => (editing.current || document.querySelector("dialog[open]")) && e.preventDefault();

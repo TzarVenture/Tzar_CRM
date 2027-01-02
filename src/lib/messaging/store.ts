@@ -124,8 +124,10 @@ export function previewOf(m: { content?: string; attachment?: { type: string; fi
 export async function forgetLeads(ids: unknown[]): Promise<void> {
   const leadId = { $in: ids as never[] };
   const reason = "The lead was deleted";
-  await stopFollowUps({ leadId }, reason);
-  await Message.updateMany({ leadId, status: { $in: ["QUEUED", "PAUSED"] } }, { $set: { status: "CANCELLED", errorReason: reason } });
-  await Conversation.updateMany({ leadId }, { $unset: { leadId: 1 } });
-  await Message.deleteMany({ leadId, conversationId: { $exists: false } });
+  await Promise.all([
+    stopFollowUps({ leadId }, reason),
+    Message.updateMany({ leadId, status: { $in: ["QUEUED", "PAUSED"] } }, { $set: { status: "CANCELLED", errorReason: reason } }),
+    Conversation.updateMany({ leadId }, { $unset: { leadId: 1 } }),
+    Message.deleteMany({ leadId, conversationId: { $exists: false } }),
+  ]);
 }

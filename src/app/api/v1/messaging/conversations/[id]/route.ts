@@ -11,7 +11,7 @@ import { ComposeError } from "@/lib/messaging/compose";
 import { clearChat } from "@/lib/messaging/remove";
 import { markRead } from "@/lib/messaging/graph";
 import { messagingRoute, requireBrand } from "@/lib/messaging/route";
-import { addOptOut, contactKeyFor, type Channel } from "@/lib/messaging/store";
+import { addOptOut, contactKeyFor, messagingDb, type Channel } from "@/lib/messaging/store";
 import { buildThreadView } from "@/lib/messaging/view";
 
 async function load(id: string, brands: Parameters<typeof requireBrand>[0]) {
@@ -55,6 +55,7 @@ export const PATCH = messagingRoute<{ id: string }>("messages.inbox", async (req
     return contact?.ok ? contact.key : undefined;
   };
   if (action === "opt-out") {
+    await messagingDb();
     for (const channel of ["WHATSAPP", "EMAIL"] as const) {
       const key = keyOn(channel);
       if (key) await addOptOut(channel, key, `Added by ${person.name}`);
@@ -79,4 +80,4 @@ export const PATCH = messagingRoute<{ id: string }>("messages.inbox", async (req
     }
   }
   return NextResponse.json({ ok: true });
-});
+}, { checkIndexes: false });

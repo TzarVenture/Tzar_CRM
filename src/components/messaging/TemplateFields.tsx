@@ -72,6 +72,7 @@ export function TemplateFields({
   fileMode = "upload",
   idPrefix = "tpl",
   onBusy,
+  previewClass,
 }: {
   business: string;
   value: TemplateChoice;
@@ -82,6 +83,8 @@ export function TemplateFields({
   fileMode?: "upload" | "link";
   idPrefix?: string;
   onBusy?: (busy: boolean) => void;
+  /** Where the page shows its own preview, this hides the one under the fields */
+  previewClass?: string;
 }) {
   const { data, error, loading } = useTemplates(business);
   // An upload can finish long after it began. By then the blanks may have changed, so add the file to the newest values.
@@ -89,7 +92,7 @@ export function TemplateFields({
   React.useEffect(() => {
     latest.current = value;
   }, [value]);
-  if (loading) return <Skeleton className="h-10 w-full" />;
+  if (loading && !data) return <Skeleton className="h-10 w-full" />;
   if (error) return <Notice tone="error">{error}</Notice>;
   const usable = (data?.templates ?? []).filter((t) => t.status === "APPROVED" && !t.unsupported);
   if (!usable.length) {
@@ -161,37 +164,44 @@ export function TemplateFields({
         </div>
       ))}
 
-      {t && <TemplatePreview template={t} variables={value.variables} lead={lead} fileName={value.file?.fileName ?? value.fileLink} />}
+      {t && <div className={previewClass}><TemplatePreview template={t} variables={value.variables} lead={lead} fileName={value.file?.fileName ?? value.fileLink} /></div>}
     </div>
   );
 }
 
-export function TemplatePreview({ template: t, variables, lead, fileName }: { template: TemplateView; variables: TemplateVariable[]; lead: LeadLike; fileName?: string }) {
+/** The message on a quiet background, the way the person will see it. */
+export function MessagePreview({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <figure className="space-y-1.5">
+      <figcaption className="text-sm font-medium text-foreground">{title}</figcaption>
+      <div className="rounded-lg bg-muted p-3">
+        <div className="max-w-sm space-y-2 rounded-lg border border-border bg-card p-3 text-sm text-foreground">{children}</div>
+      </div>
+    </figure>
+  );
+}
+
+export function TemplatePreview({ template: t, variables, lead, fileName, title }: { template: TemplateView; variables: TemplateVariable[]; lead: LeadLike; fileName?: string; title?: string }) {
   const fill = (part: string, text: string) =>
     text.replace(/\{\{\s*(\w+)\s*\}\}/g, (whole, name: string) => {
       const v = variables.find((x) => x.key === `${part}:${name}`);
       return (v && resolveVariable(v.source, v.text, lead)) || whole;
     });
   return (
-    <figure className="space-y-1.5">
-      <figcaption className="text-sm font-medium text-foreground">Preview{lead.fullName ? ` for ${lead.fullName}` : ""}</figcaption>
-      <div className="rounded-lg bg-muted p-3">
-        <div className="max-w-sm space-y-2 rounded-lg border border-border bg-card p-3 text-sm text-foreground">
+    <MessagePreview title={title ?? `Preview${lead.fullName ? ` for ${lead.fullName}` : ""}`}>
           {t.headerMedia && (
             <p className="truncate rounded-md bg-muted px-3 py-2 text-muted-foreground">
               {fileName || (t.headerMedia === "document" ? "PDF goes here" : t.headerMedia === "image" ? "Photo goes here" : "Video goes here")}
             </p>
           )}
           {t.headerText && <p className="font-semibold">{fill("header", t.headerText)}</p>}
-          <p className="whitespace-pre-wrap break-words">{fill("body", t.body)}</p>
+          <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{fill("body", t.body) || "Your message"}</p>
           {t.footer && <p className="text-xs text-muted-foreground">{t.footer}</p>}
           {t.buttons.map((b) => (
             <p key={b.text} className="border-t border-border pt-2 text-center font-medium text-info">
               {b.text}
             </p>
           ))}
-        </div>
-      </div>
-    </figure>
+    </MessagePreview>
   );
 }

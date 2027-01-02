@@ -6,6 +6,7 @@ import { kickOutbox } from "@/lib/messaging/outbox";
 import { refreshPreview } from "@/lib/messaging/remove";
 import { retryProblem } from "@/lib/messaging/retry";
 import { messagingRoute, requireBrand } from "@/lib/messaging/route";
+import { messagingDb } from "@/lib/messaging/store";
 
 export const maxDuration = 60;
 const Action = z.object({ action: z.enum(["cancel", "retry", "remove"]) });
@@ -28,6 +29,7 @@ export const PATCH = messagingRoute<{ id: string }>("messages.inbox", async (req
     const done = await Message.updateOne({ _id: id, status: { $in: ["QUEUED", "PAUSED"] } }, { $set: { status: "CANCELLED", errorReason: `Cancelled by ${person.name}` } });
     if (!done.modifiedCount) throw new ComposeError("Too late to cancel. It has already been sent");
   } else {
+    await messagingDb();
     await accountFor(message.channel as "WHATSAPP" | "EMAIL", message.business!);
     const problem = await retryProblem(message);
     if (problem) throw new ComposeError(problem);
@@ -40,4 +42,4 @@ export const PATCH = messagingRoute<{ id: string }>("messages.inbox", async (req
     kickOutbox();
   }
   return NextResponse.json({ ok: true });
-});
+}, { checkIndexes: false });

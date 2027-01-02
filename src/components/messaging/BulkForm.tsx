@@ -9,16 +9,16 @@ import type { SenderView } from "@/lib/messaging/types";
 import { fillText } from "@/lib/messaging/personalise";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Field, FormSection, Select, Textarea } from "@/components/ui/form-field";
+import { Field, Select, Textarea } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
-import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
 import { api, errorText, type UploadedFile } from "./api";
 import { FIELD_HINT } from "./Composer";
 import { FilePicker } from "./FilePicker";
 import { readPicked } from "./picked-leads";
-import { emptyChoice, TemplateFields, templateReady, toDraft, type TemplateChoice } from "./TemplateFields";
+import { FormCard, FormPage } from "./forms";
+import { emptyChoice, MessagePreview, TemplateFields, TemplatePreview, templateReady, toDraft, type TemplateChoice } from "./TemplateFields";
 import { brandLabel, channelLabel, longTime, Notice, STAGES, toLocalInput, useLoad } from "./shared";
 
 interface AudienceCount {
@@ -48,8 +48,7 @@ export function BulkForm() {
   const { data, error } = useLoad(loadSenders);
   const senders = data?.senders;
   return (
-    <div className="mx-auto max-w-2xl space-y-5">
-      <PageHeader title="New bulk message" description="Choose who gets it, write it once, and check the result before it goes out." />
+    <FormPage title="New bulk message" back={{ href: "/messages/bulk", label: "Bulk messages" }}>
       {error && <Notice tone="error">{error}</Notice>}
       {!senders && !error && <Skeleton className="h-96 w-full" />}
       {senders?.length === 0 && (
@@ -58,7 +57,7 @@ export function BulkForm() {
         </Notice>
       )}
       {senders && senders.length > 0 && <Form senders={senders} />}
-    </div>
+    </FormPage>
   );
 }
 
@@ -96,7 +95,6 @@ function Form({ senders }: { senders: SenderView[] }) {
     [business, channel, audience, badDates]
   );
   const { data: count, error: countError, loading: counting, reload: recount } = useLoad(loadCount);
-
 
   const sample = count?.sample[0];
   const lead = { fullName: sample?.name ?? "Asha Rao", business: business ?? "tzar", interestedServices: sample?.service ? [sample.service] : [] };
@@ -148,143 +146,166 @@ function Form({ senders }: { senders: SenderView[] }) {
     fn(a);
   };
 
-  const left = count ? count.skipped : undefined;
-  return (
-    <form onSubmit={review} className="rounded-xl border border-border bg-card shadow-xs" noValidate>
-      <div className="space-y-6 p-4 sm:p-6">
-        <Field label="Name" htmlFor="bulk-name" required hint="Only your team sees this.">
-          <Input id="bulk-name" value={name} maxLength={100} onChange={(e) => edit(setName)(e.target.value)} placeholder="January website offer" />
-        </Field>
-        <Field label="Send from" htmlFor="bulk-sender" required>
-          <Select
-            id="bulk-sender"
-            value={senderId}
-            onChange={(e) => {
-              edit(setSenderId)(e.target.value);
-              setChoice(emptyChoice);
-              setFile(undefined);
-            }}
-          >
-            {senders.map((s) => (
-              <option key={s._id} value={s._id}>
-                {brandLabel(s.business)}, {channelLabel(s.channel)}: {s.address}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        {sender?.blockedReason && <Notice tone="error">{sender.blockedReason}. The owner can fix this under Senders.</Notice>}
+  const total = count?.recipients ?? 0;
+  const many = `${total.toLocaleString("en-IN")} ${total === 1 ? "person" : "people"}`;
+  const left = count?.skipped;
+  const leftOut = left
+    ? [
+        left.invalid && `${left.invalid} without a usable ${channel === "EMAIL" ? "email" : "phone number"}`,
+        left.duplicate && `${left.duplicate} repeated`,
+        left.optedOut && `${left.optedOut} who opted out or whose address does not work`,
+      ].filter(Boolean)
+    : [];
+  // While a new count is on its way the old number would be wrong, so it is never shown
+  const reach = counting ? "Counting people" : count ? many : "Not counted yet";
+  const goesOut = later === undefined ? "now" : later ? longTime(new Date(later).toISOString()) : "no time picked";
+  const emailPreview = (
+    <MessagePreview title={`Preview for ${lead.fullName}`}>
+      <p className="font-semibold [overflow-wrap:anywhere]">{fillText(subject, lead) || "Your subject"}</p>
+      <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{fillText(body, lead) || "Your message"}</p>
+      {file && <p className="truncate rounded-md bg-muted px-3 py-2 text-muted-foreground">{file.fileName}</p>}
+      <p className="text-xs text-muted-foreground">An unsubscribe link is added at the end.</p>
+    </MessagePreview>
+  );
+  const choiceBox = "flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-input px-3 py-2 text-sm text-foreground hover:bg-muted has-[:checked]:border-primary has-[:checked]:bg-muted has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring/40";
 
-        <FormSection title="People" description={picked ? undefined : `Only leads of ${brandLabel(business ?? "")} are included. A person who enquired twice gets one message.`}>
-          {picked ? (
-            <Notice action={<button type="button" className="cursor-pointer font-medium underline underline-offset-4" onClick={() => edit(setPicked)(undefined)}>Use filters instead</button>}>
-              {picked.length} {picked.length === 1 ? "lead" : "leads"} picked in the pipeline.
-              {count && count.matched < picked.length && ` ${picked.length - count.matched} of them are not leads of ${brandLabel(business ?? "")}, so they are left out here.`}
-            </Notice>
-          ) : (
-            <>
-              <Field label="Came from" htmlFor="bulk-source">
-                <Select id="bulk-source" value={source} onChange={(e) => edit(setSource)(e.target.value)}>
-                  {SOURCES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+  return (
+    <form onSubmit={review} onChange={() => setError(undefined)} noValidate className="@container">
+      <div className="grid items-start gap-4 @4xl:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="min-w-0 space-y-4">
+          <FormCard title="Name and sender">
+            <div className="grid gap-4 @2xl:grid-cols-2">
+              <Field label="Name" htmlFor="bulk-name" required hint="Only your team sees this.">
+                <Input id="bulk-name" className="h-11" value={name} maxLength={100} onChange={(e) => edit(setName)(e.target.value)} placeholder="January website offer" />
+              </Field>
+              <Field label="Send from" htmlFor="bulk-sender" required>
+                <Select
+                  id="bulk-sender"
+                  className="h-11"
+                  value={senderId}
+                  onChange={(e) => {
+                    edit(setSenderId)(e.target.value);
+                    setChoice(emptyChoice);
+                    setFile(undefined);
+                  }}
+                >
+                  {senders.map((s) => (
+                    <option key={s._id} value={s._id}>
+                      {brandLabel(s.business)}, {channelLabel(s.channel)}: {s.address}
+                    </option>
+                  ))}
                 </Select>
               </Field>
-              <fieldset className="space-y-2">
-                <legend className="text-sm font-medium text-foreground">Stage</legend>
-                <div className="grid gap-x-4 sm:grid-cols-2">
-                  {STAGES.map((s) => (
-                    <label key={s.id} className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-foreground">
-                      <input
-                        type="checkbox"
-                        className="size-4 accent-primary"
-                        checked={stages.includes(s.id)}
-                        onChange={(e) => edit(setStages)(e.target.checked ? [...stages, s.id] : stages.filter((x) => x !== s.id))}
-                      />
-                      {s.name}
-                    </label>
-                  ))}
+            </div>
+            {sender?.blockedReason && <Notice tone="error">{sender.blockedReason}. The owner can fix this under Senders.</Notice>}
+          </FormCard>
+
+          <FormCard title="Who gets it" description={picked ? undefined : `Only leads of ${brandLabel(business ?? "")}. A person who enquired twice gets one message.`}>
+            {picked ? (
+              <Notice action={<button type="button" className="min-h-11 cursor-pointer font-medium underline underline-offset-4" onClick={() => edit(setPicked)(undefined)}>Use filters instead</button>}>
+                {picked.length} {picked.length === 1 ? "lead" : "leads"} picked in the pipeline.
+                {count && count.matched < picked.length && ` ${picked.length - count.matched} of them are not leads of ${brandLabel(business ?? "")}, so they are left out here.`}
+              </Notice>
+            ) : (
+              <>
+                <div className="grid gap-4 @2xl:grid-cols-3 [&>*]:min-w-0">
+                  <Field label="Came from" htmlFor="bulk-source">
+                    <Select id="bulk-source" className="h-11" value={source} onChange={(e) => edit(setSource)(e.target.value)}>
+                      {SOURCES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+                    </Select>
+                  </Field>
+                  <Field label="Received from" htmlFor="bulk-from"><Input id="bulk-from" className="h-11" type="date" value={from} onChange={(e) => edit(setFrom)(e.target.value)} /></Field>
+                  <Field label="Received until" htmlFor="bulk-to"><Input id="bulk-to" className="h-11" type="date" value={to} onChange={(e) => edit(setTo)(e.target.value)} /></Field>
                 </div>
-                <p className="text-sm text-muted-foreground">Tick none to include every stage.</p>
-              </fieldset>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Received from" htmlFor="bulk-from"><Input id="bulk-from" type="date" value={from} onChange={(e) => edit(setFrom)(e.target.value)} /></Field>
-                <Field label="Received until" htmlFor="bulk-to"><Input id="bulk-to" type="date" value={to} onChange={(e) => edit(setTo)(e.target.value)} /></Field>
-              </div>
-            </>
-          )}
-          {countError ? (
-            <Notice tone="error">{countError}</Notice>
-          ) : counting ? (
-            <Skeleton className="h-11 w-full" />
-          ) : (
-            count && (
-              <div aria-live="polite" className="space-y-2">
-                <Notice>
-                  <span className="font-semibold">{count.recipients.toLocaleString("en-IN")} {count.recipients === 1 ? "person" : "people"}</span> will get this.
-                  {left && left.invalid + left.duplicate + left.optedOut > 0 && (
-                    <span className="text-muted-foreground">
-                      {" "}Left out: {[
-                        left.invalid && `${left.invalid} without a usable ${channel === "EMAIL" ? "email" : "phone number"}`,
-                        left.duplicate && `${left.duplicate} repeated`,
-                        left.optedOut && `${left.optedOut} who opted out or whose address does not work`,
-                      ].filter(Boolean).join(", ")}.
-                    </span>
-                  )}
-                </Notice>
-                {count.invalidExamples.length > 0 && (
-                  <details className="text-sm">
+                <fieldset>
+                  <legend className="text-sm font-medium text-foreground">Stage</legend>
+                  <p className="mt-0.5 text-sm text-muted-foreground">{stages.length ? "Only the stages you ticked." : "Every stage is included. Tick some to narrow it down."}</p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {STAGES.map((s) => (
+                      <label key={s.id} className={choiceBox}>
+                        <input
+                          type="checkbox"
+                          className="size-4 accent-(--primary)"
+                          checked={stages.includes(s.id)}
+                          onChange={(e) => edit(setStages)(e.target.checked ? [...stages, s.id] : stages.filter((x) => x !== s.id))}
+                        />
+                        {s.name}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              </>
+            )}
+            {badDates && <Notice tone="error">The first date must be before the last date.</Notice>}
+            {countError && <Notice tone="error" action={<Button type="button" size="sm" variant="outline" onClick={() => void recount()}>Count again</Button>}>{countError}</Notice>}
+            {!countError && !badDates && (
+              <div aria-live="polite" className="space-y-2 border-t border-border pt-4 text-sm">
+                <p className="text-foreground"><span className="text-base font-semibold">{reach}</span>{!counting && count && " will get this."}</p>
+                {!counting && count && leftOut.length > 0 && <p className="text-muted-foreground">Left out: {leftOut.join(", ")}.</p>}
+                {!counting && count && count.invalidExamples.length > 0 && (
+                  <details>
                     <summary className="min-h-8 cursor-pointer font-medium text-foreground">See details that need fixing</summary>
-                    <ul className="mt-1 space-y-1 text-muted-foreground">
+                    <ul className="mt-1 space-y-1 text-muted-foreground [overflow-wrap:anywhere]">
                       {count.invalidExamples.map((x) => (
                         <li key={x.id}><Link href={`/pipeline/${x.id}`} target="_blank" className="text-foreground underline underline-offset-4">{x.name}</Link>: {x.value}. {x.reason}</li>
                       ))}
                     </ul>
                   </details>
                 )}
-                {overLimit && (
+                {!counting && overLimit && (
                   <Notice tone="warning">
                     WhatsApp lets this number start {limit!.toLocaleString("en-IN")} new conversations in 24 hours. Messages above that are likely to fail. Narrow the filters, for example by date, and send the rest on another day.
                   </Notice>
                 )}
               </div>
-            )
-          )}
-        </FormSection>
+            )}
+          </FormCard>
 
-        <FormSection title="Message">
-          {channel === "WHATSAPP" ? (
-            <TemplateFields key={senderId} business={business!} value={choice} onChange={edit(setChoice)} lead={lead} onBusy={setUploading} idPrefix="bulk" />
-          ) : (
-            <>
-              <Field label="Subject" htmlFor="bulk-subject" required><Input id="bulk-subject" value={subject} maxLength={200} onChange={(e) => edit(setSubject)(e.target.value)} /></Field>
-              <Field label="Message" htmlFor="bulk-body" required hint={FIELD_HINT}><Textarea id="bulk-body" rows={8} value={body} onChange={(e) => edit(setBody)(e.target.value)} /></Field>
-              <FilePicker key={senderId} value={file} onChange={edit(setFile)} business={business!} channel="EMAIL" onBusy={setUploading} />
-              {(subject || body) && (
-                <figure className="space-y-1.5">
-                  <figcaption className="text-sm font-medium text-foreground">Preview for {lead.fullName}</figcaption>
-                  <div className="space-y-2 rounded-lg bg-muted p-4 text-sm text-foreground">
-                    <p className="font-semibold">{fillText(subject, lead)}</p>
-                    <p className="whitespace-pre-wrap break-words">{fillText(body, lead)}</p>
-                    <p className="text-xs text-muted-foreground">An unsubscribe link is added at the end.</p>
-                  </div>
-                </figure>
-              )}
-            </>
-          )}
-        </FormSection>
+          <FormCard title="Message">
+            {channel === "WHATSAPP" ? (
+              <TemplateFields key={senderId} business={business!} value={choice} onChange={edit(setChoice)} lead={lead} onBusy={setUploading} idPrefix="bulk" previewClass="@4xl:hidden" />
+            ) : (
+              <>
+                <Field label="Subject" htmlFor="bulk-subject" required><Input id="bulk-subject" className="h-11" value={subject} maxLength={200} onChange={(e) => edit(setSubject)(e.target.value)} /></Field>
+                <Field label="Message" htmlFor="bulk-body" required hint={FIELD_HINT}><Textarea id="bulk-body" rows={8} value={body} onChange={(e) => edit(setBody)(e.target.value)} /></Field>
+                <FilePicker key={senderId} value={file} onChange={edit(setFile)} business={business!} channel="EMAIL" onBusy={setUploading} />
+                {(subject || body) && <div className="@4xl:hidden">{emailPreview}</div>}
+              </>
+            )}
+          </FormCard>
 
-        <FormSection title="When">
-          <div className="flex flex-col">
-            <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-foreground"><input type="radio" name="when" className="size-4 accent-primary" checked={later === undefined} onChange={() => edit(setLater)(undefined)} /> Send now</label>
-            <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-foreground"><input type="radio" name="when" className="size-4 accent-primary" checked={later !== undefined} onChange={() => edit(setLater)(toLocalInput(new Date(Date.now() + 3_600_000)))} /> Send later</label>
+          <FormCard title="When it goes out">
+            <div role="radiogroup" aria-label="When it goes out" className="grid gap-2 @md:grid-cols-2">
+              <label className={choiceBox}><input type="radio" name="when" className="size-4 accent-(--primary)" checked={later === undefined} onChange={() => edit(setLater)(undefined)} /> Send now</label>
+              <label className={choiceBox}><input type="radio" name="when" className="size-4 accent-(--primary)" checked={later !== undefined} onChange={() => edit(setLater)(toLocalInput(new Date(Date.now() + 3_600_000)))} /> Send later</label>
+            </div>
+            {later !== undefined && <Field label="Date and time" htmlFor="bulk-later" className="max-w-xs"><Input id="bulk-later" className="h-11" type="datetime-local" min={toLocalInput(new Date())} value={later} onChange={(e) => edit((v: string) => setLater(v))(e.target.value)} /></Field>}
+          </FormCard>
+        </div>
+
+        {/* Beside the form when there is room. Otherwise the bar at the bottom says the same in one line */}
+        <aside aria-label="Summary" className="sticky top-[calc(var(--header-height)+1rem)] hidden max-h-[calc(100dvh-var(--header-height)-2rem)] space-y-4 overflow-y-auto rounded-xl border border-border bg-card p-4 text-sm shadow-xs @4xl:block">
+          <div>
+            <p className="text-2xl font-semibold tracking-tight text-foreground">{reach}</p>
+            <p className="mt-1 text-muted-foreground">{channelLabel(channel ?? "")} from {brandLabel(business ?? "")}, {goesOut}</p>
           </div>
-          {later !== undefined && <Field label="Date and time" htmlFor="bulk-later" className="max-w-xs"><Input id="bulk-later" type="datetime-local" min={toLocalInput(new Date())} value={later} onChange={(e) => edit((v: string) => setLater(v))(e.target.value)} /></Field>}
-        </FormSection>
+          {channel === "EMAIL" ? emailPreview : choice.template ? <TemplatePreview template={choice.template} variables={choice.variables} lead={lead} fileName={choice.file?.fileName} /> : <p className="rounded-lg bg-muted p-3 text-muted-foreground">Choose a template to see the message here.</p>}
+          {error && <Notice tone="error">{error}</Notice>}
+          <div className="space-y-2">
+            <Button type="submit" className="h-11 w-full">Check and send</Button>
+            <Button asChild variant="ghost" className="h-11 w-full"><Link href="/messages/bulk">Cancel</Link></Button>
+          </div>
+        </aside>
       </div>
 
-      <div className="sticky bottom-16 space-y-3 rounded-b-xl border-t border-border bg-card p-4 md:bottom-0 sm:px-6">
+      <div className="sticky bottom-16 z-10 mt-4 space-y-3 rounded-xl border border-border bg-card p-3 shadow-md md:bottom-4 @4xl:hidden">
         {error && <Notice tone="error">{error}</Notice>}
-        <div className="flex justify-end gap-2">
-          <Button asChild variant="outline" className="h-11"><Link href="/messages/bulk">Cancel</Link></Button>
-          <Button type="submit" className="h-11">Check and send</Button>
+        <div className="flex items-center justify-between gap-3">
+          <p className="min-w-0 text-sm"><span className="block font-semibold text-foreground">{reach}</span><span className="block text-muted-foreground first-letter:uppercase">{goesOut}</span></p>
+          <div className="flex shrink-0 gap-2">
+            <Button asChild variant="outline" className="hidden h-11 sm:inline-flex"><Link href="/messages/bulk">Cancel</Link></Button>
+            <Button type="submit" className="h-11">Check and send</Button>
+          </div>
         </div>
       </div>
 

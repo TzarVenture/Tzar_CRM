@@ -6,6 +6,7 @@ import Message from "@/models/Message";
 import MessageCampaign from "@/models/MessageCampaign";
 import { audienceSchema, MAX_RECIPIENTS, resolveAudience } from "@/lib/messaging/audience";
 import { campaignCounts } from "@/lib/messaging/campaign-counts";
+import { CAMPAIGN_STATES, campaignStateFilter } from "@/lib/messaging/campaign-state";
 import { accountFor, ComposeError, prepareDraft } from "@/lib/messaging/compose";
 import { kickOutboxElsewhere } from "@/lib/messaging/outbox";
 import { messagingRoute, requireBrand } from "@/lib/messaging/route";
@@ -19,14 +20,21 @@ export const GET = messagingRoute("messages.bulk", async (req, person) => {
   const page = Math.max(1, Number(q.get("page")) || 1);
   const limit = Math.min(100, Math.max(1, Number(q.get("limit")) || 25));
   const search = q.get("search")?.trim();
-  const filter: Record<string, unknown> = { business: { $in: person.brands } };
+  const brand = q.get("brand");
+  if (brand) requireBrand(person, brand);
+  const filter: Record<string, unknown> = { business: brand || { $in: person.brands } };
   if (search) filter.name = { $regex: search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" };
-  const [total, rows] = await Promise.all([
-    MessageCampaign.countDocuments(filter as object),
-    MessageCampaign.find(filter as object).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+  const waiting = await Message.distinct("campaignId", { campaignId: { $exists: true }, status: { $in: ["QUEUED", "PAUSED", "SENDING"] } } as object);
+  const now = Date.now();
+  const wanted = CAMPAIGN_STATES.find((s) => s === q.get("state"));
+  const shown = wanted ? { ...filter, ...campaignStateFilter(wanted, waiting, now) } : filter;
+  const [total, rows, perState] = await Promise.all([
+    MessageCampaign.countDocuments(shown as object),
+    MessageCampaign.find(shown as object).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+    Promise.all(CAMPAIGN_STATES.map(async (s) => [s, await MessageCampaign.countDocuments({ ...filter, ...campaignStateFilter(s, waiting, now) } as object)] as const)),
   ]);
   const counts = await campaignCounts(rows.map((r) => r._id));
-  return NextResponse.json({ total, campaigns: rows.map((r) => ({ ...r, counts: counts.get(String(r._id)) })) });
+  return NextResponse.json({ total, states: Object.fromEntries(perState), campaigns: rows.map((r) => ({ ...r, counts: counts.get(String(r._id)) })) });
 });
 
 const Create = z.object({
@@ -63,7 +71,7 @@ export const POST = messagingRoute("messages.bulk", async (req, person) => {
     business: input.business,
     channel: input.channel,
     accountId: account._id,
-    title: input.draft.templateName ?? input.draft.subject ?? "",
+    title: input.draft.templateName ?? rendered[0].message.subject ?? "",
     preview: rendered[0].message.content,
     audience: {
       source: input.audience.leadIds?.length ? "PICKED" : input.audience.source,

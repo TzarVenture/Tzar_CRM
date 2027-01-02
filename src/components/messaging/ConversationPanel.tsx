@@ -36,7 +36,8 @@ export function ConversationPanel({
   embedded?: boolean;
   onBack?: () => void;
   onChanged?: () => void;
-  onDeleted?: () => void;
+  /** Called at once. The promise says whether the server agreed */
+  onDeleted?: (work: Promise<boolean>) => void;
 }) {
   const path = source.conversationId ? `/conversations/${source.conversationId}` : `/leads/${source.leadId}?channel=${source.channel}`;
   const load = React.useCallback((signal: AbortSignal) => api<ThreadView>("GET", path, undefined, signal), [path]);
@@ -45,6 +46,8 @@ export function ConversationPanel({
   const [asking, setAsking] = React.useState<"stop" | "clear" | "delete" | { message: string }>();
   const [followUpOpen, setFollowUpOpen] = React.useState(false);
   const [outgoing, setOutgoing] = React.useState<Outgoing[]>([]);
+  /** Messages being cleared or deleted. They leave the screen at once and come back if it fails */
+  const [gone, setGone] = React.useState<string[]>([]);
   const scroller = React.useRef<HTMLDivElement>(null);
   const list = React.useRef<HTMLDivElement>(null);
   const pinned = React.useRef(true);
@@ -102,6 +105,12 @@ export function ConversationPanel({
     changed();
     return ok;
   };
+  const removeNow = (ids: string[], run: () => Promise<unknown>, done: string) => {
+    setGone((g) => [...g, ...ids]);
+    const work = act(run, done);
+    void work.then((ok) => !ok && setGone((g) => g.filter((id) => !ids.includes(id))));
+    return work;
+  };
   const patch = (body: object) => api("PATCH", `/conversations/${conversationId}`, body);
 
   const onOutgoing = React.useCallback((o: Outgoing, failed?: boolean) => {
@@ -129,7 +138,7 @@ export function ConversationPanel({
   const person = view.channels[0];
   const canStop = Boolean(conversationId && person?.address && !person.optedOut);
   const known = new Set(view.messages.map((m) => m.id));
-  const messages = [...view.messages, ...outgoing.filter((o) => !o.id || !known.has(o.id)).map((o) => o.message)].sort((a, b) => Number(a.scheduled) - Number(b.scheduled) || a.at.localeCompare(b.at));
+  const messages = [...view.messages.filter((m) => !gone.includes(m.id)), ...outgoing.filter((o) => !o.id || !known.has(o.id)).map((o) => o.message)].sort((a, b) => Number(a.scheduled) - Number(b.scheduled) || a.at.localeCompare(b.at));
   const chat = email ? "email history" : "chat";
 
   return (
@@ -273,7 +282,10 @@ export function ConversationPanel({
             const action = asking;
             setAsking(undefined);
             setOutgoing([]);
-            void act(() => patch({ action }), action === "clear" ? "Cleared" : "Deleted").then((ok) => ok && action === "delete" && onDeleted?.());
+            // Clearing keeps what is still waiting to go out
+            const ids = view.messages.filter((m) => action === "delete" || !(m.scheduled || ["QUEUED", "PAUSED", "SENDING"].includes(m.status))).map((m) => m.id);
+            const work = removeNow(ids, () => patch({ action }), action === "clear" ? "Cleared" : "Deleted");
+            if (action === "delete") onDeleted?.(work);
           }}
         />
       )}
@@ -287,7 +299,7 @@ export function ConversationPanel({
             const id = asking.message;
             setAsking(undefined);
             setOutgoing((all) => all.filter((o) => o.id !== id));
-            void act(() => api("PATCH", `/messages/${id}`, { action: "remove" }), "Message deleted");
+            void removeNow([id], () => api("PATCH", `/messages/${id}`, { action: "remove" }), "Message deleted");
           }}
         />
       )}

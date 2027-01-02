@@ -58,7 +58,8 @@ export function LeadDetails({
   /** Leaves room for the close button */
   inDialog?: boolean;
   onChanged?: (lead: LeadRow) => void;
-  onDeleted?: () => void;
+  /** In the popup this is called at once, and the promise says whether the server agreed */
+  onDeleted?: (work: Promise<boolean>) => void;
   onEditing?: (on: boolean) => void;
 }) {
   const { notify } = useToast();
@@ -83,6 +84,7 @@ export function LeadDetails({
   };
   const [asking, setAsking] = React.useState<"delete" | "convert">();
   const [converting, setConverting] = React.useState(false);
+  const [deleting, setDeleting] = React.useState(false);
   const [portal, setPortal] = React.useState<{ url: string; passcode?: string }>();
 
   const take = (next: LeadDetailData) => {
@@ -103,13 +105,22 @@ export function LeadDetails({
   };
 
   const remove = async () => {
-    try {
-      await call(`/leads/${leadId}`, "DELETE");
-      notify("success", "Lead deleted");
-      onDeleted?.();
-    } catch (err) {
-      notify("error", say(err));
-    }
+    const work = call(`/leads/${leadId}`, "DELETE").then(
+      () => {
+        remember(leadKey(leadId));
+        notify("success", "Lead deleted");
+        return true;
+      },
+      (err) => {
+        notify("error", say(err));
+        return false;
+      }
+    );
+    // On top of the pipeline it closes at once. On its own page the list must wait for the server
+    if (inDialog) return onDeleted?.(work);
+    setDeleting(true);
+    if (await work) onDeleted?.(work);
+    else setDeleting(false);
   };
 
   const convert = async () => {
@@ -175,7 +186,7 @@ export function LeadDetails({
           )}
           {(isAdmin || !converted) && (
             <DropdownMenu>
-              <DropdownMenuTrigger asChild><Button variant="outline" size="icon" className="size-11 sm:size-10" aria-label="Lead options">{converting ? <SpinnerGap size={18} className="animate-spin" /> : <DotsThree size={22} weight="bold" />}</Button></DropdownMenuTrigger>
+              <DropdownMenuTrigger asChild><Button variant="outline" size="icon" className="size-11 sm:size-10" aria-label="Lead options">{converting || deleting ? <SpinnerGap size={18} className="animate-spin" /> : <DotsThree size={22} weight="bold" />}</Button></DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 {!converted && <DropdownMenuItem onSelect={() => setAsking("convert")}><UserCheck size={18} /> Convert to client</DropdownMenuItem>}
                 {inDialog && <DropdownMenuItem asChild><a href={`/pipeline/${leadId}`} target="_blank" rel="noreferrer"><ArrowSquareOut size={18} /> Open in a new tab</a></DropdownMenuItem>}

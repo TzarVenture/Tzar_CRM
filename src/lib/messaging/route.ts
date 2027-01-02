@@ -31,7 +31,9 @@ type Params = Record<string, string>;
  */
 export function messagingRoute<P extends Params = Params>(
   need: Need,
-  handler: (req: Request, person: Person, params: P) => Promise<Response>
+  handler: (req: Request, person: Person, params: P) => Promise<Response>,
+  /** Set to false for changes that never add a message. The index check is slow on a server that has just started */
+  { checkIndexes = true } = {}
 ) {
   return async (req: Request, ctx: { params: Promise<P> }): Promise<Response> => {
     const session = await auth();
@@ -49,7 +51,7 @@ export function messagingRoute<P extends Params = Params>(
     };
     try {
       // Reading does not depend on the unique indexes, so only changes wait for them
-      await (req.method === "GET" ? dbConnect() : messagingDb());
+      await (req.method === "GET" || !checkIndexes ? dbConnect() : messagingDb());
       return await handler(req, person, await ctx.params);
     } catch (err) {
       if (err instanceof ComposeError) return problem(err.message);

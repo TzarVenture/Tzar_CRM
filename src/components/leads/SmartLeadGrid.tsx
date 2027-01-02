@@ -122,6 +122,12 @@ export function SmartLeadGrid({ initialPage }: { initialPage: LeadPageData }) {
   const everyStage = Object.values(stageMetrics).reduce((n, m) => n + m.count, 0);
   const patchRow = (id: string, patch: LeadRow) => setData((d) => ({ ...d, leads: d.leads.map((l) => (idOf(l) === id ? { ...l, ...patch } : l)) }));
 
+  /** Takes leads off the screen before the server answers. Loading the list again brings them back if it failed. */
+  const dropRows = (ids: string[]) => setData((d) => {
+    const kept = d.leads.filter((l) => !ids.includes(idOf(l)));
+    return { ...d, leads: kept, total: d.total - (d.leads.length - kept.length) };
+  });
+
   // ─── Popups and selection ───
   const [opened, setOpened] = React.useState<{ lead: LeadRow; tab?: LeadTab }>();
   const [show, setShow] = React.useState<"create" | "import" | "follow-up" | "delete">();
@@ -175,16 +181,19 @@ export function SmartLeadGrid({ initialPage }: { initialPage: LeadPageData }) {
 
   const removePicked = async () => {
     setBusy("delete");
+    const ids = picked;
+    setPicked([]);
+    dropRows(ids);
     try {
-      const res = await fetch("/api/v1/leads/bulk", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ leadIds: picked }) });
+      const res = await fetch("/api/v1/leads/bulk", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ leadIds: ids }) });
       const d = await res.json();
       if (d.deletedCount === undefined) throw new Error(d.error);
-      setPicked([]);
       notify("success", `Deleted ${d.deletedCount} ${d.deletedCount === 1 ? "lead" : "leads"}`);
-      reload();
     } catch (err) {
+      setPicked(ids);
       notify("error", (err instanceof Error && err.message) || "The leads could not be deleted. Try again");
     }
+    reload();
     setBusy(undefined);
   };
 
@@ -386,7 +395,13 @@ export function SmartLeadGrid({ initialPage }: { initialPage: LeadPageData }) {
           startOn={opened.tab}
           onClose={() => setOpened(undefined)}
           onChanged={(lead) => { patchRow(idOf(opened.lead), lead); reload(); }}
-          onDeleted={() => { setOpened(undefined); setPicked((p) => p.filter((id) => id !== idOf(opened.lead))); reload(); }}
+          onDeleted={(work) => {
+            const id = idOf(opened.lead);
+            setOpened(undefined);
+            setPicked((p) => p.filter((x) => x !== id));
+            dropRows([id]);
+            void work.then(reload);
+          }}
         />
       )}
       {show === "create" && <CreateLeadModal isOpen onClose={() => setShow(undefined)} onLeadCreated={reload} />}
